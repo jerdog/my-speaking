@@ -12,7 +12,13 @@ import { BusyButton } from "~/components/Busy";
 import type { Route } from "./+types/admin.index";
 import { requireAdmin } from "~/lib/access.server";
 import { env } from "cloudflare:workers";
-import { insertTalk, listAllTalks, slugify, uniqueSlug } from "~/lib/db";
+import {
+  insertTalk,
+  listAllTalks,
+  publishDraftsWithSlides,
+  slugify,
+  uniqueSlug,
+} from "~/lib/db";
 import { formatEventDate } from "~/lib/format";
 import { fetchNotistPresentations } from "~/lib/notist.server";
 import {
@@ -96,6 +102,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     }
   }
 
+  const publishedParam = url.searchParams.get("published");
+  const justPublished =
+    publishedParam !== null && Number.isInteger(Number(publishedParam))
+      ? Number(publishedParam)
+      : null;
+
   const imported = Number(url.searchParams.get("imported"));
   const skippedNoDate = Number(url.searchParams.get("skipped"));
 
@@ -104,6 +116,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     sessionize,
     pendingDecks,
     notist,
+    justPublished,
     lastImport: Number.isInteger(imported)
       ? { imported, skippedNoDate: skippedNoDate || 0 }
       : null,
@@ -133,6 +146,10 @@ export async function action({
   const formData = await request.formData();
   const intent = String(formData.get("intent") ?? "sessionize");
 
+  if (intent === "publish-all") {
+    const count = await publishDraftsWithSlides(env.DB);
+    return redirect(`/admin?published=${count}`);
+  }
   if (intent === "notist-import") return notistImport(formData);
   return sessionizeImport(formData);
 }
@@ -480,8 +497,11 @@ export default function AdminDashboard({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { talks, sessionize, pendingDecks, notist, lastImport } = loaderData;
+  const { talks, sessionize, pendingDecks, notist, lastImport, justPublished } =
+    loaderData;
+  const publishable = talks.filter((t) => !t.published && t.slideCount > 0);
   const navigation = useNavigation();
+  const publishing = navigation.formData?.get("intent") === "publish-all";
   const importingEventId = navigation.formData?.get("eventId");
 
   return (
@@ -493,6 +513,11 @@ export default function AdminDashboard({
         <p className="text-sm text-green-400">
           Imported {actionData.imported} talk
           {actionData.imported === 1 ? "" : "s"} as drafts.
+        </p>
+      )}
+      {justPublished !== null && (
+        <p className="text-sm text-green-400">
+          Published {justPublished} talk{justPublished === 1 ? "" : "s"}.
         </p>
       )}
       {lastImport && (
@@ -514,12 +539,38 @@ export default function AdminDashboard({
 
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Talks</h1>
-        <Link
-          to="/admin/talks/new"
-          className="rounded bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200"
-        >
-          Add talk
-        </Link>
+        <div className="flex items-center gap-2">
+          {publishable.length > 0 && (
+            <Form
+              method="post"
+              onSubmit={(event) => {
+                if (
+                  !confirm(
+                    `Publish ${publishable.length} draft${publishable.length === 1 ? "" : "s"} with slides? They go live immediately.`,
+                  )
+                ) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <input type="hidden" name="intent" value="publish-all" />
+              <BusyButton
+                type="submit"
+                busy={publishing}
+                busyLabel="Publishing…"
+                className="rounded border border-neutral-700 px-3 py-1.5 text-sm hover:border-neutral-500"
+              >
+                Publish all drafts ({publishable.length})
+              </BusyButton>
+            </Form>
+          )}
+          <Link
+            to="/admin/talks/new"
+            className="rounded bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200"
+          >
+            Add talk
+          </Link>
+        </div>
       </div>
 
       {sessionize.needsSlides.length > 0 && (

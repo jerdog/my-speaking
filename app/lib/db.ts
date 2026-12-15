@@ -214,6 +214,33 @@ export async function setTalkPublished(
     .run();
 }
 
+/**
+ * Publishes every draft that has a deck, in one statement. Talks without
+ * slides are left alone, matching the single-talk rule that a talk with no
+ * deck can't go live. Returns how many were published.
+ */
+export async function publishDraftsWithSlides(db: D1Database): Promise<number> {
+  const result = await db
+    .prepare(
+      `UPDATE talks
+       SET published = 1, updated_at = datetime('now')
+       WHERE published = 0 AND slide_count > 0`,
+    )
+    .run();
+  return result.meta.changes;
+}
+
+export async function getTalkByNotistId(
+  db: D1Database,
+  notistId: string,
+): Promise<Talk | null> {
+  const row = await db
+    .prepare("SELECT * FROM talks WHERE notist_id = ?1")
+    .bind(notistId)
+    .first<TalkRow>();
+  return row ? fromRow(row) : null;
+}
+
 export async function deleteTalk(db: D1Database, id: string): Promise<void> {
   await db.prepare("DELETE FROM talks WHERE id = ?1").bind(id).run();
 }

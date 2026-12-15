@@ -18,14 +18,19 @@ on 2026-12-14. Items marked **verify** are still unchecked.
 ## Cutover checklist
 
 1. ~~Production D1 migrations applied~~ — done (the `notist_*` columns exist).
-2. Noti.st import has run (81 talks). **verify** the count against Noti.st and
+2. Noti.st import has run (81 talks). Talks with no slides in prod:
+   `developer-experience-developer-productivity-2` (2025-06-27) and
+   `developer-experience-is-central-to-devops-success-4` (2024-04-16); neither
+   has a Noti.st deck URL, so they need a manual upload. **verify** the count against Noti.st and
    list any skipped for having no event date.
 3. Decks rendered: 0 pending. Find the 2 talks with no slides (`slide_count = 0`)
    and spot-check a few others for slide count and image quality.
-4. **This is the main blocker:** review the 79 drafts and publish them (preview at `/talks/<slug>`).
-5. Confirm imported slugs match the old Noti.st URLs, then decide how to treat
-   old links (redirect from wherever they're published/linked, update
-   Sessionize/bio/social profiles).
+4. **This is the main blocker:** review the 79 drafts, then publish them with
+   **Publish all drafts** in `/admin` (built, not yet deployed or run in prod) (preview at `/talks/<slug>`).
+5. Old-URL redirects are built (`/<id>/<slug>` and `/<user>/<id>/<slug>` →
+   301 `/talks/<slug>`, matched on Noti.st id, published talks only). Still
+   needed: point the old domain at this Worker if links lived on a Noti.st
+   custom domain, and update Sessionize/bio/social profiles.
 6. Confirm the R2 custom domain (`SLIDES_CDN_URL`) serves slides publicly and
    Access protects only the admin/API paths.
 7. Keep a backup: export of `talks` and the R2 bucket, so the data doesn't

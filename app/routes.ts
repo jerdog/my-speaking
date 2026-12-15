@@ -19,4 +19,11 @@ export default [
     "routes/api.talk-import-source.ts",
   ),
   route("api/talks/:id/v/:version/slides/:n", "routes/api.talk-slide.ts"),
+
+  // Old Noti.st URLs: /<id>/<slug> on a custom domain, /<user>/<id>/<slug> on
+  // noti.st itself. Static routes above outrank these.
+  route(":id/:slug", "routes/notist-redirect.ts", { id: "notist-redirect" }),
+  route(":user/:id/:slug", "routes/notist-redirect.ts", {
+    id: "notist-redirect-user",
+  }),
 ] satisfies RouteConfig;

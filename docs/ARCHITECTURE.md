@@ -56,6 +56,12 @@ reads it back from R2 and runs steps 2–4. Only `application/pdf` over https.
 instead of throwing, used so the owner can preview drafts on public URLs.
 In `vite dev` it returns `ADMIN_EMAIL` unconditionally.
 
+## Old Noti.st URLs
+
+`routes/notist-redirect.ts` serves `/:id/:slug` and `/:user/:id/:slug`, looks the
+talk up by `notist_id` and 301s to `/talks/<slug>` (published talks only). It
+matches on id, not slug, because local slugs can gain a `-2` suffix.
+
 ## Integrations
 
 - **Noti.st** (`notist.server.ts`): public pages return JSON when `.json` is
