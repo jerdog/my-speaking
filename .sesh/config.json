@@ -1,0 +1,4 @@
+{
+  "setup": "npm ci && npm run db:migrate:local",
+  "copy": [".dev.vars"]
+}
