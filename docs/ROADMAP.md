@@ -2,8 +2,11 @@
 
 Goal: this site fully replaces Noti.st, so nothing depends on it being up.
 
-Status below is from the code and git history as of 2026-12-14. Items marked
-**verify** need a look at production, which hasn't been done yet.
+Status below is from the code, git history and a read-only production D1 query
+on 2026-12-14. Items marked **verify** are still unchecked.
+
+**Production snapshot (2026-12-14):** 81 talks, all imported from Noti.st;
+79 have slides rendered; 0 decks pending; **only 2 published** (79 drafts).
 
 ## Already built
 
@@ -14,13 +17,12 @@ Status below is from the code and git history as of 2026-12-14. Items marked
 
 ## Cutover checklist
 
-1. **verify** Production D1 has both migrations applied
-   (`npm run db:migrate:remote`).
-2. **verify** Noti.st import has run against the real profile; count talks vs.
-   Noti.st; list any skipped for having no event date.
-3. **verify** Every imported deck has been rendered ("decks ready to render"
-   is 0) and spot-check a few for slide count and image quality.
-4. Review drafts and publish them (preview at `/talks/<slug>`).
+1. ~~Production D1 migrations applied~~ — done (the `notist_*` columns exist).
+2. Noti.st import has run (81 talks). **verify** the count against Noti.st and
+   list any skipped for having no event date.
+3. Decks rendered: 0 pending. Find the 2 talks with no slides (`slide_count = 0`)
+   and spot-check a few others for slide count and image quality.
+4. **This is the main blocker:** review the 79 drafts and publish them (preview at `/talks/<slug>`).
 5. Confirm imported slugs match the old Noti.st URLs, then decide how to treat
    old links (redirect from wherever they're published/linked, update
    Sessionize/bio/social profiles).
