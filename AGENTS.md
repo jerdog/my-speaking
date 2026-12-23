@@ -24,7 +24,9 @@ npm run db:migrate:remote  # applies migrations to PRODUCTION D1
 
 There is no test suite and no linter. `npm run typecheck` is the verification
 gate; run it before saying work is done. For UI changes, run the dev server and
-look at the page.
+look at the page, then run `npm run a11y` against it (needs
+`npm run db:seed:a11y` once; CI runs it on every PR; see the README). Use
+`neutral-500` or lighter for text: `600`/`700` fail contrast in both themes.
 
 ## Layout
 

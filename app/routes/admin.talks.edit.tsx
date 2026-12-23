@@ -28,6 +28,10 @@ import {
   type UploadProgress,
 } from "~/lib/upload-talk.client";
 
+export function meta({ loaderData }: Route.MetaArgs) {
+  return [{ title: `Edit: ${loaderData?.talk.title ?? "talk"} — Admin` }];
+}
+
 export async function loader({ request, params }: Route.LoaderArgs) {
   await requireAdmin(request);
 
@@ -108,9 +112,11 @@ export default function EditTalk({
         {(Object.keys(values) as (keyof TalkFormValues)[]).map((key) => (
           <input key={key} type="hidden" name={key} value={values[key]} />
         ))}
-        {actionData?.error && (
-          <p className="text-sm text-red-400">{actionData.error}</p>
-        )}
+        <div role="status" className="empty:hidden">
+          {actionData?.error && (
+            <p className="text-sm text-red-400">{actionData.error}</p>
+          )}
+        </div>
         <BusyButton
           type="submit"
           busy={saving}
@@ -210,6 +216,7 @@ function ReplaceSlides({
       <input
         type="file"
         accept="application/pdf"
+        aria-label="New slides (PDF)"
         disabled={busy}
         onChange={(e) => setPdf(e.target.files?.[0] ?? null)}
         className="w-full text-sm text-neutral-300 file:mr-3 file:rounded file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-neutral-100"
@@ -237,7 +244,7 @@ function ReplaceSlides({
             value={deckUrl}
             disabled={busy}
             onChange={(e) => setDeckUrl(e.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 outline-none focus:border-neutral-500 disabled:opacity-50"
+            className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 focus:border-neutral-500 disabled:opacity-50"
           />
         </label>
         <BusyButton
@@ -257,8 +264,12 @@ function ReplaceSlides({
           {progress ? describeProgress(progress) : "Starting…"}
         </p>
       )}
-      {done && <p className="mt-2 text-sm text-green-400">Slides updated.</p>}
-      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+      {/* The outcome is announced; the progress line above isn't, since it
+          ticks once per slide and would talk over everything. */}
+      <div role="status" className="empty:hidden">
+        {done && <p className="mt-2 text-sm text-green-400">Slides updated.</p>}
+        {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+      </div>
     </section>
   );
 }

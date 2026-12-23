@@ -1,0 +1,63 @@
+# Runs axe-core (scripts/a11y.mjs) against the public pages and the admin UI.
+# Everything is local: a local D1 seeded with fixture talks, a local R2, and the
+# Vite dev server, which is the only mode where admin auto-authenticates. No
+# Cloudflare credentials are needed or available here, and nothing touches
+# production.
+name: Accessibility
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a11y-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  axe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      # Blank the CDN so slide images resolve through the Worker against local
+      # R2, rather than sending fixture lookups to the production CDN.
+      - name: Point slides at local R2
+        run: echo 'SLIDES_CDN_URL=""' > .dev.vars
+
+      - name: Create and seed local D1
+        run: |
+          npm run db:migrate:local
+          npm run db:seed:a11y
+
+      - name: Start dev server
+        run: |
+          npm run dev -- --port 5173 --strictPort > dev.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:5173/ && exit 0
+            sleep 2
+          done
+          echo "Dev server didn't come up:"; cat dev.log; exit 1
+
+      - name: Run axe
+        run: npm run a11y
+        env:
+          A11Y_BASE_URL: http://localhost:5173
+
+      - name: Dev server log
+        if: failure()
+        run: cat dev.log

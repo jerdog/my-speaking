@@ -32,6 +32,10 @@ import {
 } from "~/lib/sessionize.server";
 import { importDeckFromUrl } from "~/lib/upload-talk.client";
 
+export function meta() {
+  return [{ title: "Talks — Admin" }];
+}
+
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request);
 
@@ -126,7 +130,10 @@ export async function loader({ request }: Route.LoaderArgs) {
       ? Number(deletedParam)
       : null;
 
-  const imported = Number(url.searchParams.get("imported"));
+  // A missing param must stay missing: Number(null) is 0, which would report
+  // "Imported 0 talks" on every visit.
+  const importedParam = url.searchParams.get("imported");
+  const imported = importedParam === null ? NaN : Number(importedParam);
   const skippedNoDate = Number(url.searchParams.get("skipped"));
 
   return {
@@ -370,7 +377,7 @@ function NotistPanel({
           name="notist"
           defaultValue={url}
           placeholder="https://noti.st/yourname"
-          className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 outline-none focus:border-neutral-500"
+          className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 focus:border-neutral-500"
         />
         <BusyButton
           type="submit"
@@ -455,7 +462,7 @@ function NotistPanel({
                     Preview
                   </Link>
                 ) : !p.eventDate ? (
-                  <span className="shrink-0 text-xs text-neutral-600">
+                  <span className="shrink-0 text-xs text-neutral-500">
                     needs a date
                   </span>
                 ) : (
@@ -622,7 +629,12 @@ export default function AdminDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2 empty:hidden">{messages}</div>
+      {/* Both copies of the messages are live regions, and only one is ever
+          announced: the closed dialog isn't rendered, and an open modal
+          dialog makes the page behind it inert. */}
+      <div role="status" className="space-y-2 empty:hidden">
+        {messages}
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Talks</h1>
@@ -654,9 +666,10 @@ export default function AdminDashboard({
           <button
             type="button"
             onClick={() => setImportOpen(true)}
+            aria-haspopup="dialog"
             className="rounded border border-neutral-700 px-3 py-1.5 text-sm hover:border-neutral-500"
           >
-            Import ▾
+            Import <span aria-hidden="true">▾</span>
           </button>
           <Link
             to="/admin/talks/new"
@@ -674,7 +687,9 @@ export default function AdminDashboard({
       <TalkList talks={talks} notistUrl={notist?.url ?? ""} />
 
       <ImportMenu open={importOpen} onClose={() => setImportOpen(false)}>
-        <div className="space-y-2 empty:hidden">{messages}</div>
+        <div role="status" className="space-y-2 empty:hidden">
+          {messages}
+        </div>
         <NotistPanel notist={notist} />
         <SessionizePanel sessionize={sessionize} />
       </ImportMenu>
@@ -950,13 +965,16 @@ function TalkList({
   return (
     <section>
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
+        {/* Toggle buttons rather than ARIA tabs: they filter one list in
+            place, with no tab panels and no arrow-key navigation, so tab
+            semantics would promise behaviour that isn't there. Same pattern as
+            the year filter on the home page. */}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
-              role="tab"
-              aria-selected={tab === t.id}
+              aria-pressed={tab === t.id}
               onClick={() => setTab(t.id)}
               className={`rounded-full border px-3 py-1 text-sm ${
                 tab === t.id
@@ -974,7 +992,7 @@ function TalkList({
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search talks…"
           aria-label="Search talks"
-          className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm outline-none focus:border-neutral-500 sm:max-w-xs"
+          className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm focus:border-neutral-500 sm:max-w-xs"
         />
       </div>
 
@@ -1051,12 +1069,15 @@ function TalkList({
                   className="text-neutral-400 underline hover:text-neutral-200"
                 >
                   {talk.published ? "View" : "Preview"}
+                  {/* Every row has the same two links; the title tells them
+                      apart in a screen reader's links list. */}
+                  <span className="sr-only">: {talk.title}</span>
                 </Link>
                 <Link
                   to={`/admin/talks/${talk.id}/edit`}
                   className="text-neutral-400 underline hover:text-neutral-200"
                 >
-                  Edit
+                  Edit<span className="sr-only">: {talk.title}</span>
                 </Link>
               </div>
             </li>
@@ -1129,7 +1150,9 @@ function StatusBadge({
       : ["Needs slides", "border-amber-400/40 text-amber-400"];
   return (
     <span
-      className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-xs sm:inline ${tone}`}
+      // Visually hidden on narrow screens for space, but still read out:
+      // status is the one thing the row doesn't otherwise say.
+      className={`sr-only shrink-0 rounded-full border px-2 py-0.5 text-xs sm:not-sr-only sm:inline ${tone}`}
     >
       {label}
     </span>

@@ -66,10 +66,13 @@ export function SlideViewer({ slideUrls, title }: SlideViewerProps) {
       {/* Equal side columns so the dots sit centred under the slide however
           wide the counter grows. */}
       <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-4 text-sm text-neutral-400">
-        <span className="justify-self-start whitespace-nowrap">
+        {/* Live, so arrow-key and button navigation is announced. */}
+        <span role="status" className="justify-self-start whitespace-nowrap">
           Slide {index + 1} of {count}
         </span>
-        <div className="flex flex-wrap justify-center gap-1">
+        <div className="flex flex-wrap justify-center">
+          {/* The button is the 24px target WCAG 2.5.8 asks for; the thin bar
+              inside it is only the visual. */}
           {slideUrls.map((url, i) => (
             <button
               key={url}
@@ -77,10 +80,17 @@ export function SlideViewer({ slideUrls, title }: SlideViewerProps) {
               aria-label={`Go to slide ${i + 1}`}
               aria-current={i === index}
               onClick={() => goTo(i)}
-              className={`h-1.5 w-4 rounded-full transition-colors ${
-                i === index ? "bg-neutral-100" : "bg-neutral-700 hover:bg-neutral-500"
-              }`}
-            />
+              className="group flex h-6 w-6 items-center justify-center"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-4 rounded-full transition-colors ${
+                  i === index
+                    ? "bg-neutral-100"
+                    : "bg-neutral-700 group-hover:bg-neutral-500"
+                }`}
+              />
+            </button>
           ))}
         </div>
         <span aria-hidden="true" />

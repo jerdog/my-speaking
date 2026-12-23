@@ -31,7 +31,9 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
           <ThemeToggle />
         </div>
       </header>
-      <Outlet />
+      <main id="main" tabIndex={-1} className="outline-none">
+        <Outlet />
+      </main>
     </div>
   );
 }

@@ -9,6 +9,10 @@ import {
   type UploadProgress,
 } from "~/lib/upload-talk.client";
 
+export function meta() {
+  return [{ title: "Add talk — Admin" }];
+}
+
 export default function NewTalk() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -63,7 +67,7 @@ export default function NewTalk() {
 
       <label className="block">
         <span className="mb-1 block text-sm text-neutral-400">
-          Slides (PDF) <span className="text-neutral-600">*</span>
+          Slides (PDF) <span className="text-neutral-500">*</span>
         </span>
         <input
           type="file"
@@ -79,7 +83,11 @@ export default function NewTalk() {
         </span>
       </label>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {/* Live so a failed upload is announced. Progress below isn't: it
+          ticks per slide, and the busy button already says what's happening. */}
+      <div role="status" className="empty:hidden">
+        {error && <p className="text-sm text-red-400">{error}</p>}
+      </div>
 
       {progress && (
         <p className="text-sm text-neutral-400">{describeProgress(progress)}</p>

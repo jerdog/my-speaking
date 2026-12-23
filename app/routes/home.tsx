@@ -53,7 +53,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const { featured, talks, profile, photoUrl } = loaderData;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
+      {/* Outside <main>, so it's the page banner and the skip link jumps
+          past the theme toggle and profile links straight to the talks. */}
       <header className="mb-12">
         <div className="mb-6 flex justify-end">
           <ThemeToggle />
@@ -117,42 +119,44 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         </div>
       </header>
 
-      {featured ? (
-        <section className="mb-14">
-          <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-neutral-500">
-            Most recent talk
-          </h2>
-          <Link
-            to={`/talks/${featured.slug}`}
-            className="group grid overflow-hidden rounded-xl border border-neutral-800 transition-colors hover:border-neutral-600 md:grid-cols-2"
-          >
-            <Cover
-              url={featured.coverUrl}
-              title={featured.title}
-              className="md:h-full"
-            />
-            <div className="flex flex-col justify-center p-6">
-              <h3 className="text-2xl font-semibold group-hover:underline">
-                {featured.title}
-              </h3>
-              <p className="mt-1 text-neutral-400">
-                {featured.conferenceName} · {formatEventDate(featured.eventDate)}
-                {featured.location ? ` · ${featured.location}` : ""}
-              </p>
-              {featured.abstract && (
-                <p className="mt-3 line-clamp-4 text-neutral-300">
-                  {featured.abstract}
+      <main id="main" tabIndex={-1} className="outline-none">
+        {featured ? (
+          <section className="mb-14">
+            <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-neutral-500">
+              Most recent talk
+            </h2>
+            <Link
+              to={`/talks/${featured.slug}`}
+              className="group grid overflow-hidden rounded-xl border border-neutral-800 transition-colors hover:border-neutral-600 md:grid-cols-2"
+            >
+              <Cover
+                url={featured.coverUrl}
+                title={featured.title}
+                className="md:h-full"
+              />
+              <div className="flex flex-col justify-center p-6">
+                <h3 className="text-2xl font-semibold group-hover:underline">
+                  {featured.title}
+                </h3>
+                <p className="mt-1 text-neutral-400">
+                  {featured.conferenceName} · {formatEventDate(featured.eventDate)}
+                  {featured.location ? ` · ${featured.location}` : ""}
                 </p>
-              )}
-            </div>
-          </Link>
-        </section>
-      ) : (
-        <p className="mb-14 text-neutral-500">No talks published yet.</p>
-      )}
+                {featured.abstract && (
+                  <p className="mt-3 line-clamp-4 text-neutral-300">
+                    {featured.abstract}
+                  </p>
+                )}
+              </div>
+            </Link>
+          </section>
+        ) : (
+          <p className="mb-14 text-neutral-500">No talks published yet.</p>
+        )}
 
-      {talks.length > 0 && <TalkGrid talks={talks} />}
-    </main>
+        {talks.length > 0 && <TalkGrid talks={talks} />}
+      </main>
+    </div>
   );
 }
 
@@ -173,7 +177,7 @@ function Cover({
     return (
       <div
         aria-hidden="true"
-        className={`flex aspect-video w-full items-center justify-center bg-neutral-900 text-xs uppercase tracking-widest text-neutral-600 ${className}`}
+        className={`flex aspect-video w-full items-center justify-center bg-neutral-900 text-xs uppercase tracking-widest text-neutral-500 ${className}`}
       >
         No slides yet
       </div>
@@ -233,7 +237,7 @@ function TalkGrid({ talks }: { talks: GridTalk[] }) {
           onChange={(event) => filter(() => setQuery(event.target.value))}
           placeholder={`Search ${talks.length} talks…`}
           aria-label="Search talks"
-          className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 outline-none focus:border-neutral-500 sm:max-w-xs"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 focus:border-neutral-500 sm:max-w-xs"
         />
         <div className="flex flex-wrap gap-2" role="group" aria-label="Year">
           <YearChip active={year === null} onClick={() => filter(() => setYear(null))}>
@@ -250,6 +254,14 @@ function TalkGrid({ talks }: { talks: GridTalk[] }) {
           ))}
         </div>
       </div>
+
+      {/* The grid changes under the reader as they type or pick a year; this
+          says what happened without moving focus off the control. */}
+      <p role="status" className="sr-only">
+        {query || year
+          ? `${matches.length} talk${matches.length === 1 ? "" : "s"} found`
+          : ""}
+      </p>
 
       {matches.length === 0 ? (
         <p className="py-10 text-center text-neutral-500">No talks match.</p>
