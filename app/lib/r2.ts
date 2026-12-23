@@ -92,3 +92,22 @@ export async function deleteOtherVersions(
   );
   await deleteKeys(bucket, stale);
 }
+
+/** The profile photo, versioned like decks so a replacement is never partial. */
+export function profilePhotoKey(version: number): string {
+  return `profile/v${version}/photo.webp`;
+}
+
+export function profilePhotoUrl(cdnBaseUrl: string, version: number): string {
+  return publicUrl(cdnBaseUrl, profilePhotoKey(version));
+}
+
+/** Removes every photo version except the live one. */
+export async function deleteOtherProfilePhotos(
+  bucket: R2Bucket,
+  liveVersion: number,
+): Promise<void> {
+  const live = profilePhotoKey(liveVersion);
+  const stale = (await listKeys(bucket, "profile/")).filter((key) => key !== live);
+  await deleteKeys(bucket, stale);
+}

@@ -4,32 +4,28 @@ import { Link } from "react-router";
 import type { Route } from "./+types/home";
 import { env } from "cloudflare:workers";
 import { ThemeToggle } from "~/components/ThemeToggle";
-import { listPublishedTalks } from "~/lib/db";
+import { getProfile, listPublishedTalks } from "~/lib/db";
 import { formatEventDate } from "~/lib/format";
-import { slideUrl } from "~/lib/r2";
+import { profilePhotoUrl, slideUrl } from "~/lib/r2";
 
 const BATCH = 12;
 
-const LINKS = [
-  { label: "Blog", href: "https://jmeiss.me" },
-  { label: "LinkedIn", href: "https://linkedin.com/in/jeremymeiss" },
-  { label: "X", href: "https://twitter.com/IAmJerdog" },
-  { label: "Dev.to", href: "https://dev.to/jerdog" },
-  { label: "Sessionize", href: "https://sessionize.com/jeremy-meiss" },
-];
-
-export function meta() {
+export function meta({ loaderData }: Route.MetaArgs) {
+  const name = loaderData?.profile.name ?? "Speaking";
   return [
-    { title: "Speaking — Jeremy Meiss" },
+    { title: `Speaking — ${name}` },
     {
       name: "description",
-      content: "Conference talks and slide decks by Jeremy Meiss.",
+      content: `Conference talks and slide decks by ${name}.`,
     },
   ];
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
-  const published = await listPublishedTalks(env.DB);
+  const [published, profile] = await Promise.all([
+    listPublishedTalks(env.DB),
+    getProfile(env.DB),
+  ]);
   const talks = published.map((talk) => ({
     ...talk,
     // A talk with no deck has no slide 1, so it gets a placeholder tile.
@@ -40,11 +36,20 @@ export async function loader({ context }: Route.LoaderArgs) {
   }));
   const [featured = null, ...rest] = talks;
 
-  return { featured, talks: rest };
+  return {
+    featured,
+    talks: rest,
+    profile,
+    // Until a photo is uploaded from admin, the bundled one is used.
+    photoUrl:
+      profile.photoVersion > 0
+        ? profilePhotoUrl(env.SLIDES_CDN_URL, profile.photoVersion)
+        : "/jeremy.png",
+  };
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { featured, talks } = loaderData;
+  const { featured, talks, profile, photoUrl } = loaderData;
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
@@ -54,38 +59,41 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         </div>
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
           <img
-            src="/jeremy.png"
-            alt="Jeremy Meiss"
+            src={photoUrl}
+            alt={profile.name}
             width={112}
             height={112}
             className="size-28 shrink-0 rounded-full border border-neutral-800 bg-neutral-900 object-cover"
           />
           <div>
-            <h1 className="text-4xl font-bold tracking-tight">Jeremy Meiss</h1>
-            <p className="mt-1 text-lg text-neutral-300">
-              Developer Experience &amp; Community Leader
-            </p>
-            <p className="mt-3 max-w-2xl text-neutral-400">
-              Technical Solution Architect, AI Native, at WWT, and previously
-              head of Developer Advocacy at OneStream, CircleCI, Solace and
-              Auth0. Thirty-plus years in tech, co-creator of DevOpsPartyGames
-              and an organizer of DevOpsDays Kansas City and CommunityDays KC.
-              Based in Kansas City.
-            </p>
-            <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              {LINKS.map((link) => (
-                <li key={link.href}>
-                  <a
-                    href={link.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-neutral-300 underline hover:text-neutral-100"
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <h1 className="text-4xl font-bold tracking-tight">{profile.name}</h1>
+            {profile.tagline && (
+              <p className="mt-1 text-lg text-neutral-300">{profile.tagline}</p>
+            )}
+            {profile.location && (
+              <p className="text-sm text-neutral-500">{profile.location}</p>
+            )}
+            {profile.bio && (
+              <p className="mt-3 max-w-2xl whitespace-pre-line text-neutral-400">
+                {profile.bio}
+              </p>
+            )}
+            {profile.links.length > 0 && (
+              <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {profile.links.map((link) => (
+                  <li key={link.url}>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-neutral-300 underline hover:text-neutral-100"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       </header>

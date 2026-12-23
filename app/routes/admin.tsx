@@ -13,9 +13,17 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
   return (
     <div className="mx-auto max-w-4xl px-4 py-12">
       <header className="mb-10 flex items-baseline justify-between border-b border-neutral-800 pb-4">
-        <Link to="/admin" className="text-lg font-semibold">
-          Admin
-        </Link>
+        <nav className="flex items-baseline gap-5">
+          <Link to="/admin" className="text-lg font-semibold">
+            Admin
+          </Link>
+          <Link
+            to="/admin/profile"
+            className="text-sm text-neutral-400 hover:text-neutral-200"
+          >
+            Profile
+          </Link>
+        </nav>
         <div className="flex items-center gap-3">
           <span className="hidden text-sm text-neutral-500 sm:inline">
             {loaderData.email}

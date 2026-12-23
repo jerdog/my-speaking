@@ -315,3 +315,75 @@ export function slugify(title: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
 }
+
+export interface ProfileLink {
+  label: string;
+  url: string;
+}
+
+export interface Profile {
+  name: string;
+  tagline: string;
+  bio: string;
+  location: string;
+  links: ProfileLink[];
+  /** 0 until a photo is uploaded; the page then uses its bundled fallback. */
+  photoVersion: number;
+}
+
+interface ProfileRow {
+  name: string;
+  tagline: string;
+  bio: string;
+  location: string;
+  links: string;
+  photo_version: number;
+}
+
+export async function getProfile(db: D1Database): Promise<Profile> {
+  const row = await db
+    .prepare("SELECT * FROM profile WHERE id = 1")
+    .first<ProfileRow>();
+  if (!row) throw new Error("Profile row missing; has migration 0003 run?");
+
+  let links: ProfileLink[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row.links);
+    if (Array.isArray(parsed)) links = parsed as ProfileLink[];
+  } catch {
+    // Written only by updateProfile, so this is a hand-edited row; show none.
+  }
+
+  return {
+    name: row.name,
+    tagline: row.tagline,
+    bio: row.bio,
+    location: row.location,
+    links,
+    photoVersion: row.photo_version,
+  };
+}
+
+/** Saves the profile. Pass `photoVersion` only when a new photo was uploaded. */
+export async function updateProfile(
+  db: D1Database,
+  input: Omit<Profile, "photoVersion"> & { photoVersion?: number },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE profile
+       SET name = ?1, tagline = ?2, bio = ?3, location = ?4, links = ?5,
+           photo_version = COALESCE(?6, photo_version),
+           updated_at = datetime('now')
+       WHERE id = 1`,
+    )
+    .bind(
+      input.name,
+      input.tagline,
+      input.bio,
+      input.location,
+      JSON.stringify(input.links),
+      input.photoVersion ?? null,
+    )
+    .run();
+}
