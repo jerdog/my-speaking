@@ -245,6 +245,40 @@ export async function deleteTalk(db: D1Database, id: string): Promise<void> {
   await db.prepare("DELETE FROM talks WHERE id = ?1").bind(id).run();
 }
 
+/**
+ * Ids of the drafts among `ids` (or of every draft when `ids` is "all").
+ * Bulk deletion goes through this so a stale form can never remove a talk
+ * that has since been published.
+ */
+export async function listDraftIds(
+  db: D1Database,
+  ids: string[] | "all",
+): Promise<string[]> {
+  const { results } = await db
+    .prepare("SELECT id FROM talks WHERE published = 0")
+    .all<{ id: string }>();
+  const drafts = results.map((row) => row.id);
+  if (ids === "all") return drafts;
+  const wanted = new Set(ids);
+  return drafts.filter((id) => wanted.has(id));
+}
+
+/**
+ * Deletes several drafts in one batch. Re-checks `published = 0` per row for
+ * the same reason as `listDraftIds`. Returns how many rows were removed.
+ */
+export async function deleteDrafts(
+  db: D1Database,
+  ids: string[],
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  const statement = db.prepare(
+    "DELETE FROM talks WHERE id = ?1 AND published = 0",
+  );
+  const results = await db.batch(ids.map((id) => statement.bind(id)));
+  return results.reduce((sum, result) => sum + result.meta.changes, 0);
+}
+
 /** Finds a free slug, appending -2, -3, … when the base is already taken. */
 export async function uniqueSlug(
   db: D1Database,

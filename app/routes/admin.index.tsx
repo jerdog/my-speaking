@@ -13,14 +13,17 @@ import type { Route } from "./+types/admin.index";
 import { requireAdmin } from "~/lib/access.server";
 import { env } from "cloudflare:workers";
 import {
+  deleteDrafts,
   insertTalk,
   listAllTalks,
+  listDraftIds,
   publishDraftsWithSlides,
   slugify,
   uniqueSlug,
 } from "~/lib/db";
 import { formatEventDate } from "~/lib/format";
 import { fetchNotistPresentations } from "~/lib/notist.server";
+import { deleteTalkObjects } from "~/lib/r2";
 import {
   draftTalkFromEvent,
   fetchSessionizeEvents,
@@ -108,6 +111,12 @@ export async function loader({ request }: Route.LoaderArgs) {
       ? Number(publishedParam)
       : null;
 
+  const deletedParam = url.searchParams.get("deleted");
+  const justDeleted =
+    deletedParam !== null && Number.isInteger(Number(deletedParam))
+      ? Number(deletedParam)
+      : null;
+
   const imported = Number(url.searchParams.get("imported"));
   const skippedNoDate = Number(url.searchParams.get("skipped"));
 
@@ -117,6 +126,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     pendingDecks,
     notist,
     justPublished,
+    justDeleted,
     lastImport: Number.isInteger(imported)
       ? { imported, skippedNoDate: skippedNoDate || 0 }
       : null,
@@ -150,8 +160,38 @@ export async function action({
     const count = await publishDraftsWithSlides(env.DB);
     return redirect(`/admin?published=${count}`);
   }
+  if (intent === "delete-drafts") return deleteDraftsAction(formData);
   if (intent === "notist-import") return notistImport(formData);
   return sessionizeImport(formData);
+}
+
+/**
+ * Deletes the selected drafts, or every draft, along with their slides, so a
+ * batch can be cleared and re-imported from Noti.st. Published talks are never
+ * touched, whatever the form says.
+ */
+async function deleteDraftsAction(formData: FormData) {
+  const requested = formData.getAll("talkId").map(String);
+  const ids = await listDraftIds(
+    env.DB,
+    requested.includes("all") ? "all" : requested,
+  );
+
+  // Slides go first, as on the edit page: if that fails part-way the rows are
+  // still there and the delete can simply be run again. A few at a time keeps
+  // well inside the Worker's limit on concurrent connections.
+  for (let i = 0; i < ids.length; i += 5) {
+    await Promise.all(
+      ids.slice(i, i + 5).map((id) => deleteTalkObjects(env.SLIDES_BUCKET, id)),
+    );
+  }
+  const count = await deleteDrafts(env.DB, ids);
+
+  // Keep the Noti.st list open, since re-importing is usually the next step.
+  const back = new URLSearchParams({ deleted: String(count) });
+  const notistUrl = String(formData.get("notistUrl") ?? "").trim();
+  if (notistUrl) back.set("notist", notistUrl);
+  return redirect(`/admin?${back}`);
 }
 
 /**
@@ -497,8 +537,15 @@ export default function AdminDashboard({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { talks, sessionize, pendingDecks, notist, lastImport, justPublished } =
-    loaderData;
+  const {
+    talks,
+    sessionize,
+    pendingDecks,
+    notist,
+    lastImport,
+    justPublished,
+    justDeleted,
+  } = loaderData;
   const publishable = talks.filter((t) => !t.published && t.slideCount > 0);
   const navigation = useNavigation();
   const publishing = navigation.formData?.get("intent") === "publish-all";
@@ -518,6 +565,11 @@ export default function AdminDashboard({
       {justPublished !== null && (
         <p className="text-sm text-green-400">
           Published {justPublished} talk{justPublished === 1 ? "" : "s"}.
+        </p>
+      )}
+      {justDeleted !== null && (
+        <p className="text-sm text-green-400">
+          Deleted {justDeleted} draft{justDeleted === 1 ? "" : "s"}.
         </p>
       )}
       {lastImport && (
@@ -659,50 +711,165 @@ export default function AdminDashboard({
         </p>
       )}
 
-      <section>
-        {talks.length === 0 ? (
-          <p className="text-neutral-500">No talks yet.</p>
-        ) : (
-          <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
-            {talks.map((talk) => (
-              <li
-                key={talk.id}
-                className="flex items-center justify-between py-3"
-              >
-                <div>
-                  <p className="font-medium">{talk.title}</p>
-                  <p className="text-sm text-neutral-500">
-                    {talk.conferenceName} · {formatEventDate(talk.eventDate)} ·{" "}
-                    {talk.slideCount} slides
-                    {talk.published ? (
-                      ""
-                    ) : (
-                      <span className="text-amber-400">
-                        {" · draft — needs slides"}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3 text-sm">
-                  <Link
-                    to={`/talks/${talk.slug}`}
-                    className="text-neutral-400 underline hover:text-neutral-200"
-                  >
-                    {talk.published ? "View" : "Preview"}
-                  </Link>
-                  <Link
-                    to={`/admin/talks/${talk.id}/edit`}
-                    className="text-neutral-400 underline hover:text-neutral-200"
-                  >
-                    Edit
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <TalkList talks={talks} notistUrl={notist?.url ?? ""} />
     </div>
+  );
+}
+
+function TalkList({
+  talks,
+  notistUrl,
+}: {
+  talks: Route.ComponentProps["loaderData"]["talks"];
+  notistUrl: string;
+}) {
+  const navigation = useNavigation();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const drafts = talks.filter((talk) => !talk.published);
+  // Drop selections for talks that are gone or have since been published.
+  const chosen = drafts.filter((talk) => selected.has(talk.id));
+  const allChosen = drafts.length > 0 && chosen.length === drafts.length;
+
+  const deletingTarget =
+    navigation.formData?.get("intent") === "delete-drafts"
+      ? navigation.formData.get("talkId")
+      : null;
+
+  function toggle(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function confirmDelete(count: number) {
+    return (event: React.FormEvent) => {
+      if (
+        !confirm(
+          `Delete ${count} draft${count === 1 ? "" : "s"} and their slides? Published talks aren't affected. This can't be undone.`,
+        )
+      ) {
+        event.preventDefault();
+      } else {
+        setSelected(new Set());
+      }
+    };
+  }
+
+  if (talks.length === 0) {
+    return (
+      <section>
+        <p className="text-neutral-500">No talks yet.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      {drafts.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <label className="flex items-center gap-2 text-neutral-400">
+            <input
+              type="checkbox"
+              checked={allChosen}
+              onChange={() =>
+                setSelected(
+                  allChosen ? new Set() : new Set(drafts.map((t) => t.id)),
+                )
+              }
+            />
+            Select all drafts ({drafts.length})
+          </label>
+          <div className="flex items-center gap-2">
+            {chosen.length > 0 && (
+              <Form method="post" onSubmit={confirmDelete(chosen.length)}>
+                <input type="hidden" name="intent" value="delete-drafts" />
+                <input type="hidden" name="notistUrl" value={notistUrl} />
+                {chosen.map((talk) => (
+                  <input
+                    key={talk.id}
+                    type="hidden"
+                    name="talkId"
+                    value={talk.id}
+                  />
+                ))}
+                <BusyButton
+                  type="submit"
+                  busy={deletingTarget !== null && deletingTarget !== "all"}
+                  busyLabel="Deleting…"
+                  className="rounded border border-red-900 px-3 py-1.5 text-red-400 hover:border-red-700"
+                >
+                  Delete selected ({chosen.length})
+                </BusyButton>
+              </Form>
+            )}
+            <Form method="post" onSubmit={confirmDelete(drafts.length)}>
+              <input type="hidden" name="intent" value="delete-drafts" />
+              <input type="hidden" name="notistUrl" value={notistUrl} />
+              <input type="hidden" name="talkId" value="all" />
+              <BusyButton
+                type="submit"
+                busy={deletingTarget === "all"}
+                busyLabel="Deleting…"
+                className="rounded border border-red-900 px-3 py-1.5 text-red-400 hover:border-red-700"
+              >
+                Delete all drafts ({drafts.length})
+              </BusyButton>
+            </Form>
+          </div>
+        </div>
+      )}
+      <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
+        {talks.map((talk) => (
+          <li key={talk.id} className="flex items-center justify-between gap-3 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              {/* Only drafts can be bulk-deleted; published talks are removed
+                  one at a time from their edit page. */}
+              {drafts.length > 0 && (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${talk.title}`}
+                  disabled={talk.published}
+                  checked={!talk.published && selected.has(talk.id)}
+                  onChange={() => toggle(talk.id)}
+                  className={talk.published ? "invisible" : ""}
+                />
+              )}
+              <div className="min-w-0">
+                <p className="font-medium">{talk.title}</p>
+                <p className="text-sm text-neutral-500">
+                  {talk.conferenceName} · {formatEventDate(talk.eventDate)} ·{" "}
+                  {talk.slideCount} slides
+                  {talk.published ? (
+                    ""
+                  ) : (
+                    <span className="text-amber-400">
+                      {talk.slideCount > 0 ? " · draft" : " · draft — needs slides"}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-3 text-sm">
+              <Link
+                to={`/talks/${talk.slug}`}
+                className="text-neutral-400 underline hover:text-neutral-200"
+              >
+                {talk.published ? "View" : "Preview"}
+              </Link>
+              <Link
+                to={`/admin/talks/${talk.id}/edit`}
+                className="text-neutral-400 underline hover:text-neutral-200"
+              >
+                Edit
+              </Link>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
