@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Form,
   Link,
@@ -23,7 +23,7 @@ import {
 } from "~/lib/db";
 import { formatEventDate } from "~/lib/format";
 import { fetchNotistPresentations } from "~/lib/notist.server";
-import { deleteTalkObjects } from "~/lib/r2";
+import { deleteTalkObjects, slideUrl } from "~/lib/r2";
 import {
   draftTalkFromEvent,
   fetchSessionizeEvents,
@@ -121,7 +121,13 @@ export async function loader({ request }: Route.LoaderArgs) {
   const skippedNoDate = Number(url.searchParams.get("skipped"));
 
   return {
-    talks,
+    talks: talks.map((talk) => ({
+      ...talk,
+      coverUrl:
+        talk.slideCount > 0
+          ? slideUrl(env.SLIDES_CDN_URL, talk.id, talk.slidesVersion, 1)
+          : null,
+    })),
     sessionize,
     pendingDecks,
     notist,
@@ -158,6 +164,11 @@ export async function action({
 
   if (intent === "publish-all") {
     const count = await publishDraftsWithSlides(env.DB);
+    return redirect(`/admin?published=${count}`);
+  }
+  if (intent === "publish-selected") {
+    const ids = formData.getAll("talkId").map(String);
+    const count = await publishDraftsWithSlides(env.DB, ids);
     return redirect(`/admin?published=${count}`);
   }
   if (intent === "delete-drafts") return deleteDraftsAction(formData);
@@ -396,7 +407,7 @@ function NotistPanel({
                   type="submit"
                   busy={importingId === "all"}
                   busyLabel={`Importing ${importable.length}…`}
-                  className="rounded bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200"
+                  className="rounded bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-950 hover:bg-neutral-300"
                 >
                   Import all ({importable.length})
                 </BusyButton>
@@ -517,7 +528,7 @@ function PendingDecks({
         type="button"
         onClick={renderAll}
         disabled={running}
-        className="rounded bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200 disabled:opacity-50"
+        className="rounded bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-950 hover:bg-neutral-300 disabled:opacity-50"
       >
         {running ? "Rendering…" : "Render all decks"}
       </button>
@@ -546,13 +557,16 @@ export default function AdminDashboard({
     justPublished,
     justDeleted,
   } = loaderData;
-  const publishable = talks.filter((t) => !t.published && t.slideCount > 0);
   const navigation = useNavigation();
   const publishing = navigation.formData?.get("intent") === "publish-all";
-  const importingEventId = navigation.formData?.get("eventId");
+  const publishable = talks.filter((t) => !t.published && t.slideCount > 0);
 
-  return (
-    <div className="space-y-12">
+  // A ?notist= URL means an import is under way, so the menu opens on its own
+  // and the list is there when the page comes back after each import.
+  const [importOpen, setImportOpen] = useState(notist !== null);
+
+  const messages = (
+    <>
       {actionData?.error && (
         <p className="text-sm text-red-400">Import failed: {actionData.error}</p>
       )}
@@ -584,12 +598,14 @@ export default function AdminDashboard({
           ) : null}
         </p>
       )}
+    </>
+  );
 
-      {pendingDecks.length > 0 && <PendingDecks pending={pendingDecks} />}
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2 empty:hidden">{messages}</div>
 
-      <NotistPanel notist={notist} />
-
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Talks</h1>
         <div className="flex items-center gap-2">
           {publishable.length > 0 && (
@@ -616,21 +632,131 @@ export default function AdminDashboard({
               </BusyButton>
             </Form>
           )}
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="rounded border border-neutral-700 px-3 py-1.5 text-sm hover:border-neutral-500"
+          >
+            Import ▾
+          </button>
           <Link
             to="/admin/talks/new"
-            className="rounded bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200"
+            className="rounded bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-950 hover:bg-neutral-300"
           >
             Add talk
           </Link>
         </div>
       </div>
 
+      <StatsStrip talks={talks} rendering={pendingDecks.length} />
+
+      {pendingDecks.length > 0 && <PendingDecks pending={pendingDecks} />}
+
+      <TalkList talks={talks} notistUrl={notist?.url ?? ""} />
+
+      <ImportMenu open={importOpen} onClose={() => setImportOpen(false)}>
+        <div className="space-y-2 empty:hidden">{messages}</div>
+        <NotistPanel notist={notist} />
+        <SessionizePanel sessionize={sessionize} />
+      </ImportMenu>
+    </div>
+  );
+}
+
+function StatsStrip({
+  talks,
+  rendering,
+}: {
+  talks: Route.ComponentProps["loaderData"]["talks"];
+  rendering: number;
+}) {
+  const live = talks.filter((t) => t.published).length;
+  const stats = [
+    { label: "Total", value: talks.length },
+    { label: "Live", value: live },
+    { label: "Drafts", value: talks.length - live },
+    { label: "Rendering", value: rendering },
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {stats.map((stat) => (
+        <div
+          key={stat.label}
+          className="rounded-lg border border-neutral-800 px-4 py-3"
+        >
+          <dd className="text-2xl font-semibold">{stat.value}</dd>
+          <dt className="text-xs uppercase tracking-widest text-neutral-500">
+            {stat.label}
+          </dt>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A modal drawer for importing, so the talk list stays the page's subject. */
+function ImportMenu({
+  open,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(event) => {
+        // A click on the backdrop lands on the dialog element itself.
+        if (event.target === ref.current) onClose();
+      }}
+      aria-label="Import talks"
+      className="m-auto w-full max-w-2xl rounded-xl border border-neutral-700 bg-neutral-950 p-0 text-neutral-100 backdrop:bg-black/60"
+    >
+      <div className="max-h-[85vh] space-y-6 overflow-y-auto p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Import</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded border border-neutral-700 px-2 py-1 text-sm hover:border-neutral-500"
+          >
+            Close
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+function SessionizePanel({
+  sessionize,
+}: {
+  sessionize: Route.ComponentProps["loaderData"]["sessionize"];
+}) {
+  const navigation = useNavigation();
+  const importingEventId = navigation.formData?.get("eventId");
+
+  return (
+    <div className="space-y-6">
       {sessionize.needsSlides.length > 0 && (
         <section>
           <div className="mb-1 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-amber-400">
-              Needs slides
-            </h2>
+            <h3 className="text-sm font-semibold text-amber-400">
+              Needs slides (Sessionize)
+            </h3>
             <Form method="post">
               <input type="hidden" name="eventId" value="all" />
               <BusyButton
@@ -688,9 +814,9 @@ export default function AdminDashboard({
 
       {sessionize.upcoming.length > 0 && (
         <section>
-          <h2 className="mb-4 text-sm font-semibold text-neutral-400">
+          <h3 className="mb-4 text-sm font-semibold text-neutral-400">
             Upcoming on Sessionize
-          </h2>
+          </h3>
           <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
             {sessionize.upcoming.map((event) => (
               <li key={event.id} className="flex justify-between py-3 text-sm">
@@ -710,11 +836,11 @@ export default function AdminDashboard({
           Sessionize unavailable: {sessionize.error}
         </p>
       )}
-
-      <TalkList talks={talks} notistUrl={notist?.url ?? ""} />
     </div>
   );
 }
+
+type Tab = "all" | "drafts" | "published" | "noslides";
 
 function TalkList({
   talks,
@@ -725,15 +851,37 @@ function TalkList({
 }) {
   const navigation = useNavigation();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const drafts = talks.filter((talk) => !talk.published);
-  // Drop selections for talks that are gone or have since been published.
-  const chosen = drafts.filter((talk) => selected.has(talk.id));
-  const allChosen = drafts.length > 0 && chosen.length === drafts.length;
+  const [tab, setTab] = useState<Tab>("all");
+  const [query, setQuery] = useState("");
 
-  const deletingTarget =
-    navigation.formData?.get("intent") === "delete-drafts"
-      ? navigation.formData.get("talkId")
-      : null;
+  const intent = navigation.formData?.get("intent");
+  const deleting = intent === "delete-drafts";
+  const publishingSelected = intent === "publish-selected";
+
+  const tabs: { id: Tab; label: string; test: (t: (typeof talks)[number]) => boolean }[] = [
+    { id: "all", label: "All", test: () => true },
+    { id: "drafts", label: "Drafts", test: (t) => !t.published },
+    { id: "published", label: "Published", test: (t) => t.published },
+    { id: "noslides", label: "No slides", test: (t) => t.slideCount === 0 },
+  ];
+  const active = tabs.find((t) => t.id === tab) ?? tabs[0];
+  const needle = query.trim().toLowerCase();
+  const rows = talks.filter(
+    (talk) =>
+      active.test(talk) &&
+      (needle === "" ||
+        talk.title.toLowerCase().includes(needle) ||
+        talk.conferenceName.toLowerCase().includes(needle)),
+  );
+
+  // Only drafts can be bulk-handled, and only the ones in view: a selection
+  // that was made under another filter never rides along unseen. Selections
+  // for talks that are gone or since published drop out here too.
+  const drafts = rows.filter((talk) => !talk.published);
+  const chosen = drafts.filter((talk) => selected.has(talk.id));
+  const chosenWithSlides = chosen.filter((talk) => talk.slideCount > 0);
+  const allChosen = drafts.length > 0 && chosen.length === drafts.length;
+  const allDrafts = talks.filter((talk) => !talk.published);
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -758,118 +906,214 @@ function TalkList({
     };
   }
 
-  if (talks.length === 0) {
-    return (
-      <section>
-        <p className="text-neutral-500">No talks yet.</p>
-      </section>
-    );
+  function confirmPublish(count: number) {
+    return (event: React.FormEvent) => {
+      if (
+        !confirm(
+          `Publish ${count} draft${count === 1 ? "" : "s"}? They go live immediately.`,
+        )
+      ) {
+        event.preventDefault();
+      } else {
+        setSelected(new Set());
+      }
+    };
   }
+
+  if (talks.length === 0) {
+    return <p className="text-neutral-500">No talks yet.</p>;
+  }
+
+  const hidden = chosen.map((talk) => (
+    <input key={talk.id} type="hidden" name="talkId" value={talk.id} />
+  ));
 
   return (
     <section>
-      {drafts.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-full border px-3 py-1 text-sm ${
+                tab === t.id
+                  ? "border-neutral-100 bg-neutral-100 text-neutral-950"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+              }`}
+            >
+              {t.label} {talks.filter(t.test).length}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search talks…"
+          aria-label="Search talks"
+          className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm outline-none focus:border-neutral-500 sm:max-w-xs"
+        />
+      </div>
+
+      {allDrafts.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
           <label className="flex items-center gap-2 text-neutral-400">
             <input
               type="checkbox"
               checked={allChosen}
+              disabled={drafts.length === 0}
               onChange={() =>
                 setSelected(
                   allChosen ? new Set() : new Set(drafts.map((t) => t.id)),
                 )
               }
             />
-            Select all drafts ({drafts.length})
+            Select all drafts shown ({drafts.length})
           </label>
-          <div className="flex items-center gap-2">
-            {chosen.length > 0 && (
-              <Form method="post" onSubmit={confirmDelete(chosen.length)}>
-                <input type="hidden" name="intent" value="delete-drafts" />
-                <input type="hidden" name="notistUrl" value={notistUrl} />
-                {chosen.map((talk) => (
-                  <input
-                    key={talk.id}
-                    type="hidden"
-                    name="talkId"
-                    value={talk.id}
+          <Form method="post" onSubmit={confirmDelete(allDrafts.length)}>
+            <input type="hidden" name="intent" value="delete-drafts" />
+            <input type="hidden" name="notistUrl" value={notistUrl} />
+            <input type="hidden" name="talkId" value="all" />
+            <BusyButton
+              type="submit"
+              busy={deleting && navigation.formData?.get("talkId") === "all"}
+              busyLabel="Deleting…"
+              className="text-red-400 underline hover:text-red-300"
+            >
+              Delete all drafts ({allDrafts.length})
+            </BusyButton>
+          </Form>
+        </div>
+      )}
+
+      {rows.length === 0 ? (
+        <p className="border-y border-neutral-800 py-10 text-center text-neutral-500">
+          No talks match.
+        </p>
+      ) : (
+        <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
+          {rows.map((talk) => (
+            <li key={talk.id} className="flex items-center gap-3 py-3">
+              {/* Published talks are removed one at a time from their edit
+                  page, so they get no checkbox, only the space for one. */}
+              <input
+                type="checkbox"
+                aria-label={`Select ${talk.title}`}
+                disabled={talk.published}
+                checked={!talk.published && selected.has(talk.id)}
+                onChange={() => toggle(talk.id)}
+                className={talk.published ? "invisible" : ""}
+              />
+              <div className="aspect-video w-24 shrink-0 overflow-hidden rounded border border-neutral-800 bg-neutral-900">
+                {talk.coverUrl && (
+                  <img
+                    src={talk.coverUrl}
+                    alt=""
+                    loading="lazy"
+                    className="size-full object-contain"
                   />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{talk.title}</p>
+                <p className="truncate text-sm text-neutral-500">
+                  {talk.conferenceName} · {formatEventDate(talk.eventDate)} ·{" "}
+                  {talk.slideCount} slides
+                </p>
+              </div>
+              <StatusBadge published={talk.published} slides={talk.slideCount} />
+              <div className="flex shrink-0 items-center gap-3 text-sm">
+                <Link
+                  to={`/talks/${talk.slug}`}
+                  className="text-neutral-400 underline hover:text-neutral-200"
+                >
+                  {talk.published ? "View" : "Preview"}
+                </Link>
+                <Link
+                  to={`/admin/talks/${talk.id}/edit`}
+                  className="text-neutral-400 underline hover:text-neutral-200"
+                >
+                  Edit
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {chosen.length > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk actions"
+          className="sticky bottom-4 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-600 bg-neutral-900 px-4 py-2 shadow-lg"
+        >
+          <span className="text-sm">{chosen.length} selected</span>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => setSelected(new Set())}
+              className="text-neutral-400 underline hover:text-neutral-200"
+            >
+              Clear
+            </button>
+            {chosenWithSlides.length > 0 && (
+              <Form method="post" onSubmit={confirmPublish(chosenWithSlides.length)}>
+                <input type="hidden" name="intent" value="publish-selected" />
+                {chosenWithSlides.map((talk) => (
+                  <input key={talk.id} type="hidden" name="talkId" value={talk.id} />
                 ))}
                 <BusyButton
                   type="submit"
-                  busy={deletingTarget !== null && deletingTarget !== "all"}
-                  busyLabel="Deleting…"
-                  className="rounded border border-red-900 px-3 py-1.5 text-red-400 hover:border-red-700"
+                  busy={publishingSelected}
+                  busyLabel="Publishing…"
+                  className="rounded bg-neutral-100 px-3 py-1.5 font-medium text-neutral-950 hover:bg-neutral-300"
                 >
-                  Delete selected ({chosen.length})
+                  Publish ({chosenWithSlides.length})
                 </BusyButton>
               </Form>
             )}
-            <Form method="post" onSubmit={confirmDelete(drafts.length)}>
+            <Form method="post" onSubmit={confirmDelete(chosen.length)}>
               <input type="hidden" name="intent" value="delete-drafts" />
               <input type="hidden" name="notistUrl" value={notistUrl} />
-              <input type="hidden" name="talkId" value="all" />
+              {hidden}
               <BusyButton
                 type="submit"
-                busy={deletingTarget === "all"}
+                busy={deleting && navigation.formData?.get("talkId") !== "all"}
                 busyLabel="Deleting…"
                 className="rounded border border-red-900 px-3 py-1.5 text-red-400 hover:border-red-700"
               >
-                Delete all drafts ({drafts.length})
+                Delete ({chosen.length})
               </BusyButton>
             </Form>
           </div>
         </div>
       )}
-      <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
-        {talks.map((talk) => (
-          <li key={talk.id} className="flex items-center justify-between gap-3 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              {/* Only drafts can be bulk-deleted; published talks are removed
-                  one at a time from their edit page. */}
-              {drafts.length > 0 && (
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${talk.title}`}
-                  disabled={talk.published}
-                  checked={!talk.published && selected.has(talk.id)}
-                  onChange={() => toggle(talk.id)}
-                  className={talk.published ? "invisible" : ""}
-                />
-              )}
-              <div className="min-w-0">
-                <p className="font-medium">{talk.title}</p>
-                <p className="text-sm text-neutral-500">
-                  {talk.conferenceName} · {formatEventDate(talk.eventDate)} ·{" "}
-                  {talk.slideCount} slides
-                  {talk.published ? (
-                    ""
-                  ) : (
-                    <span className="text-amber-400">
-                      {talk.slideCount > 0 ? " · draft" : " · draft — needs slides"}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-3 text-sm">
-              <Link
-                to={`/talks/${talk.slug}`}
-                className="text-neutral-400 underline hover:text-neutral-200"
-              >
-                {talk.published ? "View" : "Preview"}
-              </Link>
-              <Link
-                to={`/admin/talks/${talk.id}/edit`}
-                className="text-neutral-400 underline hover:text-neutral-200"
-              >
-                Edit
-              </Link>
-            </div>
-          </li>
-        ))}
-      </ul>
     </section>
+  );
+}
+
+function StatusBadge({
+  published,
+  slides,
+}: {
+  published: boolean;
+  slides: number;
+}) {
+  const [label, tone] = published
+    ? ["Live", "border-green-400/40 text-green-400"]
+    : slides > 0
+      ? ["Draft", "border-amber-400/40 text-amber-400"]
+      : ["Needs slides", "border-amber-400/40 text-amber-400"];
+  return (
+    <span
+      className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-xs sm:inline ${tone}`}
+    >
+      {label}
+    </span>
   );
 }
 

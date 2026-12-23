@@ -215,19 +215,32 @@ export async function setTalkPublished(
 }
 
 /**
- * Publishes every draft that has a deck, in one statement. Talks without
- * slides are left alone, matching the single-talk rule that a talk with no
- * deck can't go live. Returns how many were published.
+ * Publishes drafts that have a deck, in one statement: every such draft, or
+ * only those among `ids`. Talks without slides are left alone, matching the
+ * single-talk rule that a talk with no deck can't go live, and live talks are
+ * untouched, so a stale selection can't do harm. Returns how many were
+ * published.
  */
-export async function publishDraftsWithSlides(db: D1Database): Promise<number> {
-  const result = await db
-    .prepare(
-      `UPDATE talks
-       SET published = 1, updated_at = datetime('now')
-       WHERE published = 0 AND slide_count > 0`,
-    )
-    .run();
-  return result.meta.changes;
+export async function publishDraftsWithSlides(
+  db: D1Database,
+  ids?: string[],
+): Promise<number> {
+  if (ids && ids.length === 0) return 0;
+
+  const statement = db.prepare(
+    `UPDATE talks
+     SET published = 1, updated_at = datetime('now')
+     WHERE published = 0 AND slide_count > 0`,
+  );
+  if (!ids) return (await statement.run()).meta.changes;
+
+  const one = db.prepare(
+    `UPDATE talks
+     SET published = 1, updated_at = datetime('now')
+     WHERE id = ?1 AND published = 0 AND slide_count > 0`,
+  );
+  const results = await db.batch(ids.map((id) => one.bind(id)));
+  return results.reduce((sum, result) => sum + result.meta.changes, 0);
 }
 
 export async function getTalkByNotistId(

@@ -1,6 +1,7 @@
 import { Link, Outlet } from "react-router";
 
 import type { Route } from "./+types/admin";
+import { ThemeToggle } from "~/components/ThemeToggle";
 import { requireAdmin } from "~/lib/access.server";
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -15,7 +16,12 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
         <Link to="/admin" className="text-lg font-semibold">
           Admin
         </Link>
-        <span className="text-sm text-neutral-500">{loaderData.email}</span>
+        <div className="flex items-center gap-3">
+          <span className="hidden text-sm text-neutral-500 sm:inline">
+            {loaderData.email}
+          </span>
+          <ThemeToggle />
+        </div>
       </header>
       <Outlet />
     </div>
