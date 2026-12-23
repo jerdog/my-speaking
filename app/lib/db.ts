@@ -319,6 +319,12 @@ export function slugify(title: string): string {
 export interface ProfileLink {
   label: string;
   url: string;
+  /**
+   * An icon id from `~/lib/icons`, or "none" for a text link. Absent means
+   * auto-detect from the URL, which is also how links saved before icons
+   * existed behave, so the JSON column needed no migration.
+   */
+  icon?: string;
 }
 
 export interface Profile {

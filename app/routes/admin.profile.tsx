@@ -7,6 +7,14 @@ import { BusyButton } from "~/components/Busy";
 import { requireAdmin } from "~/lib/access.server";
 import { getProfile, updateProfile, type ProfileLink } from "~/lib/db";
 import {
+  ICON_NONE,
+  LINK_ICON_IDS,
+  LinkIcon,
+  isLinkIconChoice,
+  linkIconName,
+  resolveLinkIcon,
+} from "~/lib/icons";
+import {
   squareWebp,
   uploadProfilePhoto,
 } from "~/lib/profile-photo.client";
@@ -71,6 +79,7 @@ export async function action({
   // is a mistake worth reporting rather than silently dropping.
   const labels = form.getAll("linkLabel").map((v) => String(v).trim());
   const urls = form.getAll("linkUrl").map((v) => String(v).trim());
+  const icons = form.getAll("linkIcon").map((v) => String(v));
   const links: ProfileLink[] = [];
   for (const [i, label] of labels.entries()) {
     const url = urls[i] ?? "";
@@ -82,7 +91,10 @@ export async function action({
     if (!isWebUrl(url)) {
       return { error: `"${url}" isn't an http(s) URL.` };
     }
-    links.push({ label, url });
+    const icon = icons[i] ?? "";
+    if (!isLinkIconChoice(icon)) return { error: `Unknown icon "${icon}".` };
+    // Auto is stored as no key at all, matching links saved before icons.
+    links.push(icon ? { label, url, icon } : { label, url });
   }
   if (links.length > MAX_LINKS) {
     return { error: `At most ${MAX_LINKS} links.` };
@@ -241,6 +253,24 @@ export default function AdminProfile({ loaderData }: Route.ComponentProps) {
               onChange={(event) => updateLink(link.key, { url: event.target.value })}
               className={inputClass}
             />
+            <div className="flex shrink-0 items-center gap-2">
+              <select
+                name="linkIcon"
+                aria-label="Link icon"
+                value={link.icon ?? ""}
+                onChange={(event) => updateLink(link.key, { icon: event.target.value })}
+                className={`${inputClass} sm:w-36`}
+              >
+                <option value="">Auto</option>
+                <option value={ICON_NONE}>None (text)</option>
+                {LINK_ICON_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {linkIconName(id)}
+                  </option>
+                ))}
+              </select>
+              <LinkIconPreview link={link} />
+            </div>
             <div className="flex shrink-0 gap-1 text-sm">
               <button type="button" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)} className="rounded border border-neutral-700 px-2 disabled:opacity-30">↑</button>
               <button type="button" aria-label="Move down" disabled={index === links.length - 1} onClick={() => move(index, 1)} className="rounded border border-neutral-700 px-2 disabled:opacity-30">↓</button>
@@ -276,5 +306,18 @@ export default function AdminProfile({ loaderData }: Route.ComponentProps) {
         Save profile
       </BusyButton>
     </form>
+  );
+}
+
+/** Shows what the home page will render for this link as it's edited. */
+function LinkIconPreview({ link }: { link: ProfileLink }) {
+  const id = resolveLinkIcon(link);
+  return (
+    <span
+      className="flex h-6 w-6 shrink-0 items-center justify-center text-neutral-300"
+      title={id ? linkIconName(id) : "Text link"}
+    >
+      {id ? <LinkIcon id={id} className="h-5 w-5" /> : <span className="text-xs">Aa</span>}
+    </span>
   );
 }
