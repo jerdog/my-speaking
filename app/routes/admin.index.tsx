@@ -72,6 +72,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     url: string;
     found: NotistPreviewItem[];
     error: string | null;
+    /** Detail lookups that failed, so missing decks aren't mistaken for real. */
+    detailFailures: { count: number; first: string | null };
   } | null = null;
 
   if (notistUrl) {
@@ -80,13 +82,19 @@ export async function loader({ request }: Route.LoaderArgs) {
         .filter((talk) => talk.notistId)
         .map((talk) => [talk.notistId as string, talk]),
     );
+    const detailErrors: string[] = [];
     try {
       const presentations = await fetchNotistPresentations(notistUrl, {
         skipDetailFor: new Set(importedByNotistId.keys()),
+        onDetailError: (message) => detailErrors.push(message),
       });
       notist = {
         url: notistUrl,
         error: null,
+        detailFailures: {
+          count: detailErrors.length,
+          first: detailErrors[0] ?? null,
+        },
         found: presentations.map((p) => ({
           id: p.id,
           title: p.title,
@@ -100,6 +108,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       notist = {
         url: notistUrl,
         found: [],
+        detailFailures: { count: 0, first: null },
         error: error instanceof Error ? error.message : "Noti.st unavailable",
       };
     }
@@ -308,11 +317,13 @@ function NotistPanel({
     url: string;
     found: NotistPreviewItem[];
     error: string | null;
+    detailFailures: { count: number; first: string | null };
   } | null;
 }) {
   const revalidator = useRevalidator();
   const navigation = useNavigation();
   const found = notist && !notist.error ? notist.found : null;
+  const detailFailures = notist?.detailFailures ?? { count: 0, first: null };
   const url = notist?.url ?? "";
 
   // The lookup is a GET navigation towards a ?notist= URL. An import is a POST
@@ -454,6 +465,14 @@ function NotistPanel({
               </li>
             ))}
           </ul>
+          {detailFailures.count > 0 && (
+            <p className="mt-2 text-xs text-amber-400">
+              {detailFailures.count} lookup
+              {detailFailures.count === 1 ? "" : "s"} for event or deck details
+              failed, so some talks may show “no deck” incorrectly. First error:{" "}
+              {detailFailures.first}
+            </p>
+          )}
           {found.some((p) => !p.eventDate) && (
             <p className="mt-2 text-xs text-neutral-500">
               Presentations with no event date are skipped — a talk needs a date.
