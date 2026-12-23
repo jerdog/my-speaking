@@ -6,6 +6,7 @@ import { env } from "cloudflare:workers";
 import { ThemeToggle } from "~/components/ThemeToggle";
 import { getProfile, listPublishedTalks } from "~/lib/db";
 import { formatEventDate } from "~/lib/format";
+import { LinkIcon, resolveLinkIcon } from "~/lib/icons";
 import { profilePhotoUrl, slideUrl } from "~/lib/r2";
 
 const BATCH = 12;
@@ -79,19 +80,37 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               </p>
             )}
             {profile.links.length > 0 && (
-              <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                {profile.links.map((link) => (
-                  <li key={link.url}>
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-neutral-300 underline hover:text-neutral-100"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
+              <ul className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                {profile.links.map((link) => {
+                  const icon = resolveLinkIcon(link);
+                  return (
+                    <li key={link.url}>
+                      {icon ? (
+                        // Icon only, so the label becomes the accessible
+                        // name and the hover tooltip.
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={link.label}
+                          title={link.label}
+                          className="-mx-1.5 flex h-8 w-8 items-center justify-center rounded text-neutral-300 hover:text-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                        >
+                          <LinkIcon id={icon} className="h-5 w-5" />
+                        </a>
+                      ) : (
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-neutral-300 underline hover:text-neutral-100"
+                        >
+                          {link.label}
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
