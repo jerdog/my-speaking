@@ -3,7 +3,14 @@
 	"name": "my-speaking",
 	"compatibility_date": "2026-08-07",
 	"compatibility_flags": [
-		"nodejs_compat"
+		"nodejs_compat",
+		// Noti.st redirects a presentation's .json to the owner's custom domain,
+		// speaking.jmeiss.me, which is a DNS-only CNAME inside this Worker's own
+		// zone. Without this flag a same-zone fetch() goes straight to the
+		// zone's origin and Noti.st answers 400; with it the request goes out
+		// through the public front door like any other client. It has no effect
+		// in local `wrangler dev`, so only a deployed Worker shows the difference.
+		"global_fetch_strictly_public"
 	],
 	"main": "./workers/app.ts",
 	// Talk metadata (see db/migrations for schema).
