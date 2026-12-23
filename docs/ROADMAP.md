@@ -42,4 +42,4 @@ on 2026-12-14. Items marked **verify** are still unchecked.
   matching, upload versioning) is pure enough to unit-test cheaply.
 - No `/feed` (RSS) or sitemap/OpenGraph tags for sharing a talk link.
 - No bulk operations in admin beyond Noti.st import.
-- No automated deploy; `npm run deploy` is manual.
+- Deploys run through Cloudflare Workers Builds on push/merge; the production deploy command is `npm run deploy:ci`, which applies pending remote migrations first (see README).
