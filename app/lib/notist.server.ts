@@ -54,7 +54,10 @@ async function fetchJson(url: string): Promise<unknown> {
 
 export async function fetchNotistPresentations(
   input: string,
-  options: { skipDetailFor?: Set<string> } = {},
+  options: {
+    skipDetailFor?: Set<string>;
+    onDetailError?: (message: string) => void;
+  } = {},
 ): Promise<NotistPresentation[]> {
   const root = await fetchJson(notistJsonUrl(input));
   const nodes = collectPresentationNodes(root);
@@ -91,7 +94,11 @@ export async function fetchNotistPresentations(
     }
   }
 
-  return withDetails(dedupeById(parsed), options.skipDetailFor);
+  return withDetails(
+    dedupeById(parsed),
+    options.skipDetailFor,
+    options.onDetailError,
+  );
 }
 
 /**
@@ -102,6 +109,7 @@ export async function fetchNotistPresentations(
 async function withDetails(
   presentations: NotistPresentation[],
   skipDetailFor?: Set<string>,
+  onDetailError?: (message: string) => void,
 ): Promise<NotistPresentation[]> {
   // Talks already imported never need completing, which keeps repeat lookups
   // cheap as the backlog shrinks.
@@ -119,11 +127,18 @@ async function withDetails(
     );
 
     settled.forEach((result, index) => {
-      if (result.status !== "fulfilled") return;
+      // Reported rather than swallowed: a failure here leaves a talk with no
+      // event or deck, which otherwise looks like the talk simply lacks them.
+      if (result.status !== "fulfilled") {
+        const reason = result.reason;
+        onDetailError?.(reason instanceof Error ? reason.message : String(reason));
+        return;
+      }
       const detailed = collectPresentationNodes(result.value)
         .map(parsePresentation)
         .find((p): p is NotistPresentation => p !== null);
       if (detailed) Object.assign(batch[index], merge(batch[index], detailed));
+      else onDetailError?.(`No presentation found in ${batch[index].pageUrl}`);
     });
   }
 
@@ -271,7 +286,10 @@ function parsePresentation(
       typeof attributes.download === "string" ? attributes.download : null,
     conferenceName: typeof event?.title === "string" ? event.title : null,
     conferenceUrl: typeof event?.url === "string" ? event.url : null,
-    eventDate: dateOnly(event?.starts_on),
+    // A profile listing has no embedded event but does carry `presented_on`,
+    // so a talk keeps a date even if its detail page can't be fetched. The
+    // event's start still wins when we have it, to match earlier imports.
+    eventDate: dateOnly(event?.starts_on) ?? dateOnly(attributes.presented_on),
     location: typeof event?.address === "string" ? event.address : null,
     pageUrl: typeof entry.links?.self === "string" ? entry.links.self : null,
   };
