@@ -29,6 +29,10 @@ const MAX_SHORT = 120;
 const MAX_LABEL = 40;
 const MAX_BIO = 2000;
 
+export function meta() {
+  return [{ title: "Profile — Admin" }];
+}
+
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request);
   const profile = await getProfile(env.DB);
@@ -126,7 +130,7 @@ export async function action({
 }
 
 const inputClass =
-  "w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 outline-none focus:border-neutral-500";
+  "w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 focus:border-neutral-500";
 
 export default function AdminProfile({ loaderData }: Route.ComponentProps) {
   const { profile, photoUrl } = loaderData;
@@ -272,9 +276,10 @@ export default function AdminProfile({ loaderData }: Route.ComponentProps) {
               <LinkIconPreview link={link} />
             </div>
             <div className="flex shrink-0 gap-1 text-sm">
-              <button type="button" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)} className="rounded border border-neutral-700 px-2 disabled:opacity-30">↑</button>
-              <button type="button" aria-label="Move down" disabled={index === links.length - 1} onClick={() => move(index, 1)} className="rounded border border-neutral-700 px-2 disabled:opacity-30">↓</button>
-              <button type="button" aria-label="Remove link" onClick={() => setLinks((c) => c.filter((l) => l.key !== link.key))} className="rounded border border-red-900 px-2 text-red-400">✕</button>
+              {/* Each row repeats these, so the names say which link. */}
+              <button type="button" aria-label={`Move ${link.label || "link"} up`} disabled={index === 0} onClick={() => move(index, -1)} className="rounded border border-neutral-700 px-2 disabled:opacity-30">↑</button>
+              <button type="button" aria-label={`Move ${link.label || "link"} down`} disabled={index === links.length - 1} onClick={() => move(index, 1)} className="rounded border border-neutral-700 px-2 disabled:opacity-30">↓</button>
+              <button type="button" aria-label={`Remove ${link.label || "link"}`} onClick={() => setLinks((c) => c.filter((l) => l.key !== link.key))} className="rounded border border-red-900 px-2 text-red-400">✕</button>
             </div>
           </div>
         ))}
@@ -292,10 +297,14 @@ export default function AdminProfile({ loaderData }: Route.ComponentProps) {
         )}
       </fieldset>
 
-      {(error ?? result?.error) && (
-        <p className="text-sm text-red-400">{error ?? result?.error}</p>
-      )}
-      {result?.saved && !error && <p className="text-sm text-green-400">Saved.</p>}
+      {/* Always rendered, so screen readers are already watching the region
+          when "Saved." or an error lands in it. */}
+      <div role="status" className="empty:hidden">
+        {(error ?? result?.error) && (
+          <p className="text-sm text-red-400">{error ?? result?.error}</p>
+        )}
+        {result?.saved && !error && <p className="text-sm text-green-400">Saved.</p>}
+      </div>
 
       <BusyButton
         type="submit"

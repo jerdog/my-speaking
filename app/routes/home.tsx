@@ -173,7 +173,7 @@ function Cover({
     return (
       <div
         aria-hidden="true"
-        className={`flex aspect-video w-full items-center justify-center bg-neutral-900 text-xs uppercase tracking-widest text-neutral-600 ${className}`}
+        className={`flex aspect-video w-full items-center justify-center bg-neutral-900 text-xs uppercase tracking-widest text-neutral-500 ${className}`}
       >
         No slides yet
       </div>
@@ -233,7 +233,7 @@ function TalkGrid({ talks }: { talks: GridTalk[] }) {
           onChange={(event) => filter(() => setQuery(event.target.value))}
           placeholder={`Search ${talks.length} talks…`}
           aria-label="Search talks"
-          className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 outline-none focus:border-neutral-500 sm:max-w-xs"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 focus:border-neutral-500 sm:max-w-xs"
         />
         <div className="flex flex-wrap gap-2" role="group" aria-label="Year">
           <YearChip active={year === null} onClick={() => filter(() => setYear(null))}>
@@ -250,6 +250,14 @@ function TalkGrid({ talks }: { talks: GridTalk[] }) {
           ))}
         </div>
       </div>
+
+      {/* The grid changes under the reader as they type or pick a year; this
+          says what happened without moving focus off the control. */}
+      <p role="status" className="sr-only">
+        {query || year
+          ? `${matches.length} talk${matches.length === 1 ? "" : "s"} found`
+          : ""}
+      </p>
 
       {matches.length === 0 ? (
         <p className="py-10 text-center text-neutral-500">No talks match.</p>

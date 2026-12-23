@@ -28,6 +28,10 @@ import {
   type UploadProgress,
 } from "~/lib/upload-talk.client";
 
+export function meta({ loaderData }: Route.MetaArgs) {
+  return [{ title: `Edit: ${loaderData?.talk.title ?? "talk"} — Admin` }];
+}
+
 export async function loader({ request, params }: Route.LoaderArgs) {
   await requireAdmin(request);
 
@@ -210,6 +214,7 @@ function ReplaceSlides({
       <input
         type="file"
         accept="application/pdf"
+        aria-label="New slides (PDF)"
         disabled={busy}
         onChange={(e) => setPdf(e.target.files?.[0] ?? null)}
         className="w-full text-sm text-neutral-300 file:mr-3 file:rounded file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-neutral-100"
@@ -237,7 +242,7 @@ function ReplaceSlides({
             value={deckUrl}
             disabled={busy}
             onChange={(e) => setDeckUrl(e.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 outline-none focus:border-neutral-500 disabled:opacity-50"
+            className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 focus:border-neutral-500 disabled:opacity-50"
           />
         </label>
         <BusyButton

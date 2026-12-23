@@ -11,6 +11,11 @@
    Unlayered, so it wins over Tailwind's @layer theme values. */
 html {
   color-scheme: dark;
+
+  /* neutral-500 is the secondary-text color throughout. Tailwind's #737373
+     is 4.17:1 on the neutral-950 page, under WCAG AA's 4.5:1, so it is
+     lifted to pass on both the page and neutral-900 cards. */
+  --color-neutral-500: #8a8a8a;
 }
 
 html:not(.dark) {
@@ -21,7 +26,8 @@ html:not(.dark) {
   --color-neutral-200: #262626;
   --color-neutral-300: #404040;
   --color-neutral-400: #525252;
-  --color-neutral-500: #737373;
+  /* The mirror of the dark-mode fix: #737373 fails on neutral-900 cards. */
+  --color-neutral-500: #666666;
   --color-neutral-600: #a3a3a3;
   --color-neutral-700: #d4d4d4;
   --color-neutral-800: #e5e5e5;
@@ -36,6 +42,18 @@ html:not(.dark) {
   --color-amber-400: #b45309;
   --color-amber-900: #fcd34d;
   --color-amber-950: #fef3c7;
+}
+
+/* One visible focus ring for every form field. The fields used to swap the
+   outline for a border tint, which was too faint to see (WCAG 2.4.7).
+   neutral-400 clears the 3:1 non-text contrast minimum in both themes. In the
+   base layer, so a field that genuinely needs something else can override it
+   with a utility. */
+@layer base {
+  :where(input, textarea, select):focus-visible {
+    outline: 2px solid var(--color-neutral-400);
+    outline-offset: 1px;
+  }
 }
 
 /* Indeterminate bar for the top-of-page navigation indicator: work here has no

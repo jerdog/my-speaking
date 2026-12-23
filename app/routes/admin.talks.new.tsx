@@ -9,6 +9,10 @@ import {
   type UploadProgress,
 } from "~/lib/upload-talk.client";
 
+export function meta() {
+  return [{ title: "Add talk — Admin" }];
+}
+
 export default function NewTalk() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -63,7 +67,7 @@ export default function NewTalk() {
 
       <label className="block">
         <span className="mb-1 block text-sm text-neutral-400">
-          Slides (PDF) <span className="text-neutral-600">*</span>
+          Slides (PDF) <span className="text-neutral-500">*</span>
         </span>
         <input
           type="file"
