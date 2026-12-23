@@ -69,7 +69,7 @@ export default function TalkPage({
   const pendingIntent = navigation.formData?.get("intent");
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-12">
+    <main id="main" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-12 outline-none">
       {isAdmin && !talk.published && (
         <div className="mb-6 flex flex-col gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -81,9 +81,12 @@ export default function TalkPage({
                 ? "This is exactly how it will look once published."
                 : "No slides yet — add a deck before publishing."}
             </p>
-            {actionData?.error && (
-              <p className="mt-1 text-sm text-red-400">{actionData.error}</p>
-            )}
+            {/* Always present, so a failed publish is announced. */}
+            <div role="status" className="empty:hidden">
+              {actionData?.error && (
+                <p className="mt-1 text-sm text-red-400">{actionData.error}</p>
+              )}
+            </div>
           </div>
           <div className="flex shrink-0 gap-2">
             <Link

@@ -53,7 +53,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const { featured, talks, profile, photoUrl } = loaderData;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
+      {/* Outside <main>, so it's the page banner and the skip link jumps
+          past the theme toggle and profile links straight to the talks. */}
       <header className="mb-12">
         <div className="mb-6 flex justify-end">
           <ThemeToggle />
@@ -117,42 +119,44 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         </div>
       </header>
 
-      {featured ? (
-        <section className="mb-14">
-          <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-neutral-500">
-            Most recent talk
-          </h2>
-          <Link
-            to={`/talks/${featured.slug}`}
-            className="group grid overflow-hidden rounded-xl border border-neutral-800 transition-colors hover:border-neutral-600 md:grid-cols-2"
-          >
-            <Cover
-              url={featured.coverUrl}
-              title={featured.title}
-              className="md:h-full"
-            />
-            <div className="flex flex-col justify-center p-6">
-              <h3 className="text-2xl font-semibold group-hover:underline">
-                {featured.title}
-              </h3>
-              <p className="mt-1 text-neutral-400">
-                {featured.conferenceName} · {formatEventDate(featured.eventDate)}
-                {featured.location ? ` · ${featured.location}` : ""}
-              </p>
-              {featured.abstract && (
-                <p className="mt-3 line-clamp-4 text-neutral-300">
-                  {featured.abstract}
+      <main id="main" tabIndex={-1} className="outline-none">
+        {featured ? (
+          <section className="mb-14">
+            <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-neutral-500">
+              Most recent talk
+            </h2>
+            <Link
+              to={`/talks/${featured.slug}`}
+              className="group grid overflow-hidden rounded-xl border border-neutral-800 transition-colors hover:border-neutral-600 md:grid-cols-2"
+            >
+              <Cover
+                url={featured.coverUrl}
+                title={featured.title}
+                className="md:h-full"
+              />
+              <div className="flex flex-col justify-center p-6">
+                <h3 className="text-2xl font-semibold group-hover:underline">
+                  {featured.title}
+                </h3>
+                <p className="mt-1 text-neutral-400">
+                  {featured.conferenceName} · {formatEventDate(featured.eventDate)}
+                  {featured.location ? ` · ${featured.location}` : ""}
                 </p>
-              )}
-            </div>
-          </Link>
-        </section>
-      ) : (
-        <p className="mb-14 text-neutral-500">No talks published yet.</p>
-      )}
+                {featured.abstract && (
+                  <p className="mt-3 line-clamp-4 text-neutral-300">
+                    {featured.abstract}
+                  </p>
+                )}
+              </div>
+            </Link>
+          </section>
+        ) : (
+          <p className="mb-14 text-neutral-500">No talks published yet.</p>
+        )}
 
-      {talks.length > 0 && <TalkGrid talks={talks} />}
-    </main>
+        {talks.length > 0 && <TalkGrid talks={talks} />}
+      </main>
+    </div>
   );
 }
 

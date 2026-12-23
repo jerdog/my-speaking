@@ -112,9 +112,11 @@ export default function EditTalk({
         {(Object.keys(values) as (keyof TalkFormValues)[]).map((key) => (
           <input key={key} type="hidden" name={key} value={values[key]} />
         ))}
-        {actionData?.error && (
-          <p className="text-sm text-red-400">{actionData.error}</p>
-        )}
+        <div role="status" className="empty:hidden">
+          {actionData?.error && (
+            <p className="text-sm text-red-400">{actionData.error}</p>
+          )}
+        </div>
         <BusyButton
           type="submit"
           busy={saving}
@@ -262,8 +264,12 @@ function ReplaceSlides({
           {progress ? describeProgress(progress) : "Starting…"}
         </p>
       )}
-      {done && <p className="mt-2 text-sm text-green-400">Slides updated.</p>}
-      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+      {/* The outcome is announced; the progress line above isn't, since it
+          ticks once per slide and would talk over everything. */}
+      <div role="status" className="empty:hidden">
+        {done && <p className="mt-2 text-sm text-green-400">Slides updated.</p>}
+        {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+      </div>
     </section>
   );
 }

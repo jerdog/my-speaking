@@ -629,7 +629,12 @@ export default function AdminDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2 empty:hidden">{messages}</div>
+      {/* Both copies of the messages are live regions, and only one is ever
+          announced: the closed dialog isn't rendered, and an open modal
+          dialog makes the page behind it inert. */}
+      <div role="status" className="space-y-2 empty:hidden">
+        {messages}
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Talks</h1>
@@ -682,7 +687,9 @@ export default function AdminDashboard({
       <TalkList talks={talks} notistUrl={notist?.url ?? ""} />
 
       <ImportMenu open={importOpen} onClose={() => setImportOpen(false)}>
-        <div className="space-y-2 empty:hidden">{messages}</div>
+        <div role="status" className="space-y-2 empty:hidden">
+          {messages}
+        </div>
         <NotistPanel notist={notist} />
         <SessionizePanel sessionize={sessionize} />
       </ImportMenu>

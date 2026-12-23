@@ -51,6 +51,19 @@ const SCENARIOS = [
   { name: "admin: edit talk", path: "/admin/talks/a11y-4/edit" },
 ];
 
+/** Returns what's wrong with the skip link, or null if it works. */
+async function checkSkipLink(page) {
+  await page.keyboard.press("Tab");
+  const first = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  if (first !== "Skip to content") return `first Tab stop is "${first}"`;
+  await page.keyboard.press("Enter");
+  const landed = await page.evaluate(() => document.activeElement?.id);
+  if (landed !== "main") return `focus went to "${landed || "nothing"}", not #main`;
+  // Leave focus where a fresh page has it, so axe sees the default state.
+  await page.evaluate(() => document.activeElement?.blur());
+  return null;
+}
+
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const browser = await chromium.launch({
@@ -78,6 +91,18 @@ try {
       // `networkidle` matters for setup: under Vite dev it means every module
       // has loaded and React has hydrated, so clicks reach real handlers.
       await scenario.setup?.(page);
+
+      // axe can't press keys. On a freshly loaded page, check the skip link is
+      // the first Tab stop and actually moves focus into <main>.
+      if (!scenario.setup) {
+        const problem = await checkSkipLink(page);
+        if (problem) {
+          console.error(`✗ ${label}: skip link: ${problem}`);
+          failures++;
+          // Back to a clean page for axe: Enter navigated to #main.
+          await page.goto(BASE_URL + scenario.path, { waitUntil: "networkidle" });
+        }
+      }
 
       const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       if (violations.length === 0) {

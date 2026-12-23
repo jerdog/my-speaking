@@ -83,7 +83,11 @@ export default function NewTalk() {
         </span>
       </label>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {/* Live so a failed upload is announced. Progress below isn't: it
+          ticks per slide, and the busy button already says what's happening. */}
+      <div role="status" className="empty:hidden">
+        {error && <p className="text-sm text-red-400">{error}</p>}
+      </div>
 
       {progress && (
         <p className="text-sm text-neutral-400">{describeProgress(progress)}</p>

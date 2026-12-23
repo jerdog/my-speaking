@@ -64,9 +64,26 @@ function NavigationProgress() {
   );
 }
 
+/**
+ * The first thing Tab reaches, so keyboard users can jump past the header
+ * links (WCAG 2.4.1). Every page puts `id="main"` on its <main>; tabIndex -1
+ * there lets focus land on it, not just the scroll position.
+ */
+function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className="sr-only rounded bg-neutral-100 px-3 py-2 text-sm font-medium text-neutral-950 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50"
+    >
+      Skip to content
+    </a>
+  );
+}
+
 export default function App() {
   return (
     <>
+      <SkipLink />
       <NavigationProgress />
       <Outlet />
     </>
@@ -90,7 +107,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-16">
+    <main id="main" tabIndex={-1} className="mx-auto max-w-2xl px-4 py-16 outline-none">
       <h1 className="text-2xl font-semibold">{message}</h1>
       <p className="mt-2 text-neutral-400">{details}</p>
       {stack && (
