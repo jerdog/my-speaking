@@ -11,7 +11,9 @@
     "typecheck": "wrangler types && react-router typegen && tsc -b",
     "cf-typegen": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply speaking-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply speaking-db --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply speaking-db --remote",
+    "db:seed:a11y": "wrangler d1 execute speaking-db --local --file db/seed/a11y.sql",
+    "a11y": "node scripts/a11y.mjs"
   },
   "dependencies": {
     "isbot": "^5.2.1",
@@ -22,12 +24,14 @@
     "react-router": "^8.5.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/vite-plugin": "^1.72.4",
     "@react-router/dev": "^8.5.5",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.10.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "playwright": "^1.66.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.0",
     "vite": "^7.3.8",

@@ -127,6 +127,26 @@ column or table doesn't need a separate step. Because the previous Worker keeps
 serving traffic until the deploy completes, write migrations so the old code
 still works against the new schema (add, don't rename or drop).
 
+### Accessibility check
+
+`npm run a11y` runs [axe-core](https://github.com/dequelabs/axe-core) against
+the home page, a talk page and every admin screen (including the import dialog
+and the bulk-action bar), in both themes, and fails on any WCAG 2.2 A/AA
+violation. It needs the dev server, since that's the only mode where admin
+skips Access, and a seeded local D1:
+
+```bash
+npx playwright install chromium   # once
+npm run db:seed:a11y              # fixture talks in every state (local only)
+npm run dev                       # in another terminal
+npm run a11y                      # A11Y_BASE_URL=... for a different port
+```
+
+The same check runs on every pull request and push to `main`
+(`.github/workflows/a11y.yml`). When you add a page or a state that only appears
+after interaction, add it to `SCENARIOS` in `scripts/a11y.mjs`. axe catches only
+part of what matters, so keyboard-test new UI by hand as well.
+
 ## Automatic deploys (Cloudflare Workers Builds)
 
 The repo is connected to Cloudflare, which builds and deploys on push. The
