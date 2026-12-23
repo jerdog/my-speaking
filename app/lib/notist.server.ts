@@ -37,19 +37,41 @@ export function notistJsonUrl(input: string): string {
 const MAX_FOLLOWED = 150;
 const FOLLOW_BATCH = 6;
 
+const MAX_REDIRECTS = 5;
+
+/**
+ * Follows redirects by hand so a failure names the hop that failed. A presentation's
+ * `.json` redirects to the owner's custom domain, and with `redirect: "follow"`
+ * the error only ever mentioned the first URL, hiding which host refused us.
+ */
 async function fetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { accept: "application/json" },
-    redirect: "follow",
-  });
-  if (!response.ok) {
-    throw new Error(`Noti.st returned ${response.status} for ${url}`);
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await fetch(current, {
+      headers: { accept: "application/json" },
+      redirect: "manual",
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) {
+        throw new Error(`Noti.st redirected ${current} with no location`);
+      }
+      current = new URL(location, current).toString();
+      continue;
+    }
+
+    if (!response.ok) {
+      const via = current === url ? "" : ` (redirected from ${url})`;
+      throw new Error(`${new URL(current).host} returned ${response.status} for ${current}${via}`);
+    }
+    try {
+      return await response.json();
+    } catch {
+      throw new Error(`${current} did not return JSON`);
+    }
   }
-  try {
-    return await response.json();
-  } catch {
-    throw new Error(`${url} did not return JSON`);
-  }
+  throw new Error(`Too many redirects starting at ${url}`);
 }
 
 export async function fetchNotistPresentations(
