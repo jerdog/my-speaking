@@ -1,5 +1,43 @@
 @import "tailwindcss";
 
+/* Class-based dark variant: <html class="dark"> is set before first paint by
+   the inline script in root.tsx, following the system unless overridden. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The pages are written against Tailwind's dark palette (neutral-950 page,
+   neutral-100 text, ...). Rather than add a light twin to every class, light
+   mode re-points the palette itself: the neutral scale is mirrored and the
+   status colors are darkened so they keep their contrast on a light page.
+   Unlayered, so it wins over Tailwind's @layer theme values. */
+html {
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+
+  --color-neutral-50: #0a0a0a;
+  --color-neutral-100: #171717;
+  --color-neutral-200: #262626;
+  --color-neutral-300: #404040;
+  --color-neutral-400: #525252;
+  --color-neutral-500: #737373;
+  --color-neutral-600: #a3a3a3;
+  --color-neutral-700: #d4d4d4;
+  --color-neutral-800: #e5e5e5;
+  --color-neutral-900: #f5f5f5;
+  --color-neutral-950: #fafafa;
+
+  --color-red-300: #991b1b;
+  --color-red-400: #b91c1c;
+  --color-red-700: #f87171;
+  --color-red-900: #fca5a5;
+  --color-green-400: #15803d;
+  --color-amber-400: #b45309;
+  --color-amber-900: #fcd34d;
+  --color-amber-950: #fef3c7;
+}
+
 /* Indeterminate bar for the top-of-page navigation indicator: work here has no
    measurable progress, so it sweeps rather than fills. */
 @keyframes progress-sweep {

@@ -18,9 +18,16 @@ export function links(): Route.LinkDescriptors {
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
+        {/* Runs before first paint so there's no flash of the wrong theme.
+            Anything other than "light"/"dark" in storage means "system". */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)}catch(e){document.documentElement.classList.add("dark")}})()`,
+          }}
+        />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
         <Links />
@@ -52,7 +59,7 @@ function NavigationProgress() {
       aria-label="Loading"
       className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-neutral-800"
     >
-      <div className="progress-sweep h-full w-1/4 bg-white" />
+      <div className="progress-sweep h-full w-1/4 bg-neutral-100" />
     </div>
   );
 }

@@ -115,7 +115,7 @@ export default function EditTalk({
           type="submit"
           busy={saving}
           busyLabel="Saving…"
-          className="rounded bg-white px-4 py-2 font-medium text-black hover:bg-neutral-200"
+          className="rounded bg-neutral-100 px-4 py-2 font-medium text-neutral-950 hover:bg-neutral-300"
         >
           Save changes
         </BusyButton>

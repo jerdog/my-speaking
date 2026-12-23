@@ -99,7 +99,7 @@ export default function TalkPage({
                 busy={pendingIntent === "publish"}
                 busyLabel="Publishing…"
                 disabled={talk.slideCount === 0}
-                className="rounded bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200"
+                className="rounded bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-950 hover:bg-neutral-300"
               >
                 Publish
               </BusyButton>
