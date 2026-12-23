@@ -215,19 +215,32 @@ export async function setTalkPublished(
 }
 
 /**
- * Publishes every draft that has a deck, in one statement. Talks without
- * slides are left alone, matching the single-talk rule that a talk with no
- * deck can't go live. Returns how many were published.
+ * Publishes drafts that have a deck, in one statement: every such draft, or
+ * only those among `ids`. Talks without slides are left alone, matching the
+ * single-talk rule that a talk with no deck can't go live, and live talks are
+ * untouched, so a stale selection can't do harm. Returns how many were
+ * published.
  */
-export async function publishDraftsWithSlides(db: D1Database): Promise<number> {
-  const result = await db
-    .prepare(
-      `UPDATE talks
-       SET published = 1, updated_at = datetime('now')
-       WHERE published = 0 AND slide_count > 0`,
-    )
-    .run();
-  return result.meta.changes;
+export async function publishDraftsWithSlides(
+  db: D1Database,
+  ids?: string[],
+): Promise<number> {
+  if (ids && ids.length === 0) return 0;
+
+  const statement = db.prepare(
+    `UPDATE talks
+     SET published = 1, updated_at = datetime('now')
+     WHERE published = 0 AND slide_count > 0`,
+  );
+  if (!ids) return (await statement.run()).meta.changes;
+
+  const one = db.prepare(
+    `UPDATE talks
+     SET published = 1, updated_at = datetime('now')
+     WHERE id = ?1 AND published = 0 AND slide_count > 0`,
+  );
+  const results = await db.batch(ids.map((id) => one.bind(id)));
+  return results.reduce((sum, result) => sum + result.meta.changes, 0);
 }
 
 export async function getTalkByNotistId(
@@ -301,4 +314,76 @@ export function slugify(title: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
+}
+
+export interface ProfileLink {
+  label: string;
+  url: string;
+}
+
+export interface Profile {
+  name: string;
+  tagline: string;
+  bio: string;
+  location: string;
+  links: ProfileLink[];
+  /** 0 until a photo is uploaded; the page then uses its bundled fallback. */
+  photoVersion: number;
+}
+
+interface ProfileRow {
+  name: string;
+  tagline: string;
+  bio: string;
+  location: string;
+  links: string;
+  photo_version: number;
+}
+
+export async function getProfile(db: D1Database): Promise<Profile> {
+  const row = await db
+    .prepare("SELECT * FROM profile WHERE id = 1")
+    .first<ProfileRow>();
+  if (!row) throw new Error("Profile row missing; has migration 0003 run?");
+
+  let links: ProfileLink[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row.links);
+    if (Array.isArray(parsed)) links = parsed as ProfileLink[];
+  } catch {
+    // Written only by updateProfile, so this is a hand-edited row; show none.
+  }
+
+  return {
+    name: row.name,
+    tagline: row.tagline,
+    bio: row.bio,
+    location: row.location,
+    links,
+    photoVersion: row.photo_version,
+  };
+}
+
+/** Saves the profile. Pass `photoVersion` only when a new photo was uploaded. */
+export async function updateProfile(
+  db: D1Database,
+  input: Omit<Profile, "photoVersion"> & { photoVersion?: number },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE profile
+       SET name = ?1, tagline = ?2, bio = ?3, location = ?4, links = ?5,
+           photo_version = COALESCE(?6, photo_version),
+           updated_at = datetime('now')
+       WHERE id = 1`,
+    )
+    .bind(
+      input.name,
+      input.tagline,
+      input.bio,
+      input.location,
+      JSON.stringify(input.links),
+      input.photoVersion ?? null,
+    )
+    .run();
 }

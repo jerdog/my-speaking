@@ -7,10 +7,12 @@ export default [
 
   route("admin", "routes/admin.tsx", [
     index("routes/admin.index.tsx"),
+    route("profile", "routes/admin.profile.tsx"),
     route("talks/new", "routes/admin.talks.new.tsx"),
     route("talks/:id/edit", "routes/admin.talks.edit.tsx"),
   ]),
 
+  route("api/profile/photo/:version", "routes/api.profile-photo.ts"),
   route("api/talks", "routes/api.talks.ts"),
   route("api/talks/:id", "routes/api.talk.ts"),
   route("api/talks/:id/v/:version/source", "routes/api.talk-source.ts"),

@@ -18,7 +18,7 @@ npm run db:migrate:local   # create/upgrade the local D1 (required before dev)
 npm run dev                # http://localhost:5173, admin auto-auths as ADMIN_EMAIL
 npm run typecheck          # wrangler types + react-router typegen + tsc -b
 npm run build
-npm run deploy             # build + wrangler deploy (production!)
+npm run deploy             # build + apply remote migrations + wrangler deploy (production!)
 npm run db:migrate:remote  # applies migrations to PRODUCTION D1
 ```
 
@@ -66,6 +66,12 @@ Full explanation: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   never print, commit or paste it. Don't use it to hit production resources
   unless the user asks.
 - `npm run deploy` and `db:migrate:remote` change production. Ask first.
+  `deploy` applies pending migrations itself, before the new code goes live, so
+  migrations must be additive/backward compatible: the old Worker keeps serving
+  against the new schema until the deploy lands. Production deploys normally
+  happen through Cloudflare Workers Builds on merge (deploy command
+  `npm run deploy:ci`); see the README. Never use `deploy`/`deploy:ci` as the
+  non-production deploy command, since previews share the production D1.
 - `wrangler.jsonc` `vars` are public config (Access AUD, admin email, etc.),
   not secrets.
 

@@ -7,8 +7,22 @@ import { getTalkById } from "~/lib/db";
 const KEY_PATTERN =
   /^talks\/([0-9a-f-]{36})\/v(\d+)\/(?:slide-\d+\.webp|source\.pdf)$/;
 
+const PROFILE_PHOTO_PATTERN = /^profile\/v\d+\/photo\.webp$/;
+
 export async function loader({ request, params }: Route.LoaderArgs) {
   const key = params["*"];
+
+  // The profile photo is always public; there's no draft state to protect.
+  if (PROFILE_PHOTO_PATTERN.test(key)) {
+    const photo = await env.SLIDES_BUCKET.get(key);
+    if (!photo) throw new Response("Not Found", { status: 404 });
+    const headers = new Headers();
+    photo.writeHttpMetadata(headers);
+    headers.set("etag", photo.httpEtag);
+    headers.set("cache-control", "public, max-age=31536000, immutable");
+    return new Response(photo.body, { headers });
+  }
+
   const match = KEY_PATTERN.exec(key);
   if (!match) {
     throw new Response("Not Found", { status: 404 });

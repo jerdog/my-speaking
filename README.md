@@ -117,8 +117,39 @@ Other scripts:
 ```bash
 npm run typecheck   # regenerates binding + route types, then tsc
 npm run build
-npm run deploy
+npm run deploy      # build, apply pending remote D1 migrations, then deploy
+npm run deploy:ci   # the same minus the build, for Cloudflare Workers Builds
 ```
+
+`deploy` runs the migrations in `db/migrations/` against the production D1
+database *before* it publishes the new Worker, so a release that needs a new
+column or table doesn't need a separate step. Because the previous Worker keeps
+serving traffic until the deploy completes, write migrations so the old code
+still works against the new schema (add, don't rename or drop).
+
+## Automatic deploys (Cloudflare Workers Builds)
+
+The repo is connected to Cloudflare, which builds and deploys on push. The
+settings live in the dashboard (Workers & Pages → your Worker → Settings →
+Builds), not in this repo, so they need to match:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm run build` |
+| Deploy command (production branch) | `npm run deploy:ci` |
+| Non-production branch deploy command | `npx wrangler versions upload` |
+
+- `deploy:ci` applies pending D1 migrations and then deploys. If a migration
+  fails, `&&` stops before `wrangler deploy`, so the previous Worker keeps
+  serving.
+- **Never** use `deploy` or `deploy:ci` as the non-production command. Preview
+  builds share the production D1 database, so a migration run from a branch
+  would change production data before the branch is merged.
+- A preview of a branch that adds a migration runs the new code against the old
+  schema until the branch is merged, so that preview can error. Production is
+  unaffected.
+- The build's API token needs D1 edit permission, or the migration step fails
+  with an authorization error.
 
 ## First-time Cloudflare setup
 

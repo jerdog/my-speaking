@@ -78,7 +78,7 @@ export function SlideViewer({ slideUrls, title }: SlideViewerProps) {
               aria-current={i === index}
               onClick={() => goTo(i)}
               className={`h-1.5 w-4 rounded-full transition-colors ${
-                i === index ? "bg-white" : "bg-neutral-700 hover:bg-neutral-500"
+                i === index ? "bg-neutral-100" : "bg-neutral-700 hover:bg-neutral-500"
               }`}
             />
           ))}

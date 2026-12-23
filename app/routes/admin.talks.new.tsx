@@ -89,7 +89,7 @@ export default function NewTalk() {
         type="submit"
         busy={busy}
         busyLabel={progress ? describeProgress(progress) : "Working…"}
-        className="rounded bg-white px-4 py-2 font-medium text-black hover:bg-neutral-200"
+        className="rounded bg-neutral-100 px-4 py-2 font-medium text-neutral-950 hover:bg-neutral-300"
       >
         Upload talk
       </BusyButton>
