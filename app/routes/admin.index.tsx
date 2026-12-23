@@ -130,7 +130,10 @@ export async function loader({ request }: Route.LoaderArgs) {
       ? Number(deletedParam)
       : null;
 
-  const imported = Number(url.searchParams.get("imported"));
+  // A missing param must stay missing: Number(null) is 0, which would report
+  // "Imported 0 talks" on every visit.
+  const importedParam = url.searchParams.get("imported");
+  const imported = importedParam === null ? NaN : Number(importedParam);
   const skippedNoDate = Number(url.searchParams.get("skipped"));
 
   return {
