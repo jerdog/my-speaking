@@ -1,6 +1,7 @@
 import { Link, Outlet } from "react-router";
 
 import type { Route } from "./+types/admin";
+import { HomeLink } from "~/components/HomeLink";
 import { ThemeToggle } from "~/components/ThemeToggle";
 import { requireAdmin } from "~/lib/access.server";
 
@@ -28,6 +29,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
           <span className="hidden text-sm text-neutral-500 sm:inline">
             {loaderData.email}
           </span>
+          <HomeLink />
           <ThemeToggle />
         </div>
       </header>
