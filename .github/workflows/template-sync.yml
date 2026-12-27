@@ -58,6 +58,9 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Use the workflow token directly instead of the action's OIDC
+          # app-token exchange (which needs id-token: write).
+          github_token: ${{ github.token }}
           claude_args: >-
             --allowedTools "Read,Grep,Glob,Bash(git -C ../template:*),Bash(git diff:*),Bash(git log:*),Bash(diff:*),Bash(gh issue create:*)"
           prompt: |
