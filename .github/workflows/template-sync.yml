@@ -1,25 +1,107 @@
+# Weekly: look at what changed in the upstream template
+# (jerdog/personal-slide-site) since the last review and open an issue listing
+# the changes worth bringing into this repo. It never edits code or opens PRs;
+# a human (or a follow-up agent session) acts on the issue.
+#
+# The two repos don't share git history, so "since the last review" is tracked
+# by the newest `template-sync` issue, whose body ends with a
+# `Template HEAD: <sha>` line. Authenticates to Anthropic via workload identity
+# federation (no API key secret).
 name: Template sync analysis
+
 on:
+  schedule:
+    - cron: "0 14 * * 1" # Mondays 14:00 UTC
   workflow_dispatch:
+
 permissions:
-  id-token: write
   contents: read
+  issues: write
+  id-token: write # workload identity federation to the Anthropic API
+
+concurrency:
+  group: template-sync
+  cancel-in-progress: false
+
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [claude-sonnet-5-6, claude-haiku-5-5]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: anthropics/claude-code-action@v1
+
+      - name: Clone the template
+        run: git clone https://github.com/jerdog/personal-slide-site.git ../template
+
+      - name: Find the last reviewed template commit
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(git -C ../template rev-parse HEAD)
+          body=$(gh issue list --label template-sync --state all --limit 1 \
+            --json body --jq '.[0].body // ""')
+          last=$(printf '%s' "$body" | sed -n 's/^Template HEAD: \([0-9a-f]\{40\}\).*/\1/p' | tail -1)
+          if [ -n "$last" ] && ! git -C ../template cat-file -e "$last^{commit}" 2>/dev/null; then
+            last=""  # force-pushed away; fall back to a time window
+          fi
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+          if [ "$head" = "$last" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Make sure the label exists
+        if: steps.base.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh label create template-sync --color 0E8A16 --description "Weekly upstream template review" 2>/dev/null || true
+
+      - name: Analyze template changes
+        if: steps.base.outputs.skip != 'true'
+        uses: anthropics/claude-code-action@v1
         with:
-          github_token: ${{ github.token }}
+          # Workload identity federation: the action exchanges this run's GitHub
+          # OIDC token for an Anthropic token, so no API key secret is stored.
+          # These IDs are identifiers, not secrets.
           anthropic_federation_rule_id: fdrl_017DCWE8a1QP8ZiUxgUxhgpH
           anthropic_organization_id: 521a2a43-a575-8178-8000-0564a7a3a4be
           anthropic_service_account_id: svac_01FGnNeLLrrvBYC1FNHvNyHL
           anthropic_workspace_id: wrkspc_012NWsPSVeg5cLbRwiKDozUu
+          # Use the workflow token directly instead of the action's OIDC
+          # app-token exchange (which needs id-token: write).
+          github_token: ${{ github.token }}
+          # Surface the real API error instead of a bare is_error:true.
           show_full_output: true
-          claude_args: --model ${{ matrix.model }} --max-turns 1
-          prompt: "Reply with the single word ok"
+          claude_args: >-
+            --model claude-sonnet-5-6
+            --allowedTools "Read,Grep,Glob,Bash(git -C ../template:*),Bash(git diff:*),Bash(git log:*),Bash(diff:*),Bash(gh issue create:*)"
+          prompt: |
+            You are reviewing an upstream template for changes this repo should adopt.
+
+            - This repo (cwd) is the author's live speaking site. Read AGENTS.md first.
+            - The template is a general-purpose version of the same app, checked out
+              read-only at ../template (https://github.com/jerdog/personal-slide-site).
+            - Last reviewed template commit: "${{ steps.base.outputs.last }}"
+              (empty = first run: review the last 30 days of commits).
+            - Template HEAD: ${{ steps.base.outputs.head }}
+
+            Steps:
+            1. `git -C ../template log` the commits since the last reviewed one and
+               read their diffs.
+            2. For each change, compare with the matching file here. Classify it:
+               ADOPT (bug fix, security, accessibility, dependency/CI/tooling or
+               feature improvement this repo lacks), SKIP (already here, or
+               specific to being a template: placeholder content, docs for
+               forkers, generic defaults that would override this site's own
+               config or content), or DECIDE (judgment call).
+            3. Never suggest overwriting site-specific config, content, branding
+               or wrangler.jsonc values. Respect AGENTS.md rules (migrations are
+               new files, binding names unchanged).
+            4. Create ONE issue with `gh issue create --label template-sync`,
+               titled "Template sync: <short date range>". Body: a short summary,
+               then ADOPT items first (each with template commit sha, files, why,
+               and the concrete change to make here), then DECIDE, then a one-line
+               list of SKIPs. If nothing is worth adopting, still create the issue
+               saying so, so the marker advances.
+            5. The last line of the body MUST be exactly:
+               Template HEAD: ${{ steps.base.outputs.head }}
+            Do not modify any files.
