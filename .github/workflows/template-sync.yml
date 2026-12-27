@@ -5,7 +5,8 @@
 #
 # The two repos don't share git history, so "since the last review" is tracked
 # by the newest `template-sync` issue, whose body ends with a
-# `Template HEAD: <sha>` line. Needs the ANTHROPIC_API_KEY repo secret.
+# `Template HEAD: <sha>` line. Authenticates to Anthropic via workload identity
+# federation (no API key secret).
 name: Template sync analysis
 
 on:
@@ -16,6 +17,7 @@ on:
 permissions:
   contents: read
   issues: write
+  id-token: write # workload identity federation to the Anthropic API
 
 concurrency:
   group: template-sync
@@ -57,7 +59,13 @@ jobs:
         if: steps.base.outputs.skip != 'true'
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Workload identity federation: the action exchanges this run's GitHub
+          # OIDC token for an Anthropic token, so no API key secret is stored.
+          # These IDs are identifiers, not secrets.
+          anthropic_federation_rule_id: fdrl_017DCWE8a1QP8ZiUxgUxhgpH
+          anthropic_organization_id: 521a2a43-a575-8178-8000-0564a7a3a4be
+          anthropic_service_account_id: svac_01FGnNeLLrrvBYC1FNHvNyHL
+          anthropic_workspace_id: wrkspc_012NWsPSVeg5cLbRwiKDozUu
           # Use the workflow token directly instead of the action's OIDC
           # app-token exchange (which needs id-token: write).
           github_token: ${{ github.token }}
