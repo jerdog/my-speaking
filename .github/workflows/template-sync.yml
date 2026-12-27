@@ -61,7 +61,10 @@ jobs:
           # Use the workflow token directly instead of the action's OIDC
           # app-token exchange (which needs id-token: write).
           github_token: ${{ github.token }}
+          # Surface the real API error instead of a bare is_error:true.
+          show_full_output: true
           claude_args: >-
+            --model claude-sonnet-5-5
             --allowedTools "Read,Grep,Glob,Bash(git -C ../template:*),Bash(git diff:*),Bash(git log:*),Bash(diff:*),Bash(gh issue create:*)"
           prompt: |
             You are reviewing an upstream template for changes this repo should adopt.
