@@ -1,7 +1,7 @@
 # .github/workflows/anthropic-wif-test.yml
 # Each successful run sends Claude one billed message.
 # Delete this file after testing.
-name: anthropic-wif-test-no-workspace
+name: anthropic-wif-test-beta
 on:
   push:
     branches: ["**"]
@@ -30,12 +30,14 @@ jobs:
             "assertion": "$JWT",
             "federation_rule_id": "fdrl_017DCWE8a1QP8ZiUxgUxhgpH",
             "organization_id": "521a2a43-a575-8178-8000-0564a7a3a4be",
-            "service_account_id": "svac_01FGnNeLLrrvBYC1FNHvNyHL"
+            "service_account_id": "svac_01FGnNeLLrrvBYC1FNHvNyHL",
+            "workspace_id": "wrkspc_012NWsPSVeg5cLbRwiKDozUu"
           }
           JSON
           ) && curl -sS https://api.anthropic.com/v1/messages \
             -H "authorization: Bearer $ACCESS_TOKEN" \
             -H "anthropic-version: 2026-10-21" \
+            -H "anthropic-beta: oauth-2025-04-20,claude-code-20250219" \
             -H "content-type: application/json" \
             --data '{"model": "claude-sonnet-5-6", "max_tokens": 1024,
               "messages": [{"role": "user", "content": "Hello, Claude"}]}' \
