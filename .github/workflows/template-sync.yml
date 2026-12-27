@@ -5,17 +5,24 @@
 #
 # The two repos don't share git history, so "since the last review" is tracked
 # by the newest `template-sync` issue, whose body ends with a
-# `Template HEAD: <sha>` line. Needs the ANTHROPIC_API_KEY repo secret.
+# `Template HEAD: <sha>` line. Authenticates to Anthropic via workload identity
+# federation (no API key secret).
 name: Template sync analysis
 
 on:
   schedule:
     - cron: "0 14 * * 1" # Mondays 14:00 UTC
   workflow_dispatch:
+    inputs:
+      force:
+        description: Review the last 30 days even if the template hasn't changed since the last issue (for testing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   issues: write
+  id-token: write # workload identity federation to the Anthropic API
 
 concurrency:
   group: template-sync
@@ -45,7 +52,11 @@ jobs:
           fi
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "last=$last" >> "$GITHUB_OUTPUT"
-          if [ "$head" = "$last" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "last=" >> "$GITHUB_OUTPUT"
+          elif [ "$head" = "$last" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Make sure the label exists
         if: steps.base.outputs.skip != 'true'
@@ -53,47 +64,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh label create template-sync --color 0E8A16 --description "Weekly upstream template review" 2>/dev/null || true
 
+      # Runs the Claude Code CLI directly instead of anthropics/claude-code-action.
+      # The action sets CLAUDE_CODE_ENTRYPOINT=claude-code-github-action, which the
+      # API currently rejects with a bogus "Credit balance is too low" even with
+      # working federation (anthropics/claude-code-action#2134). Revisit once fixed.
+      - name: Install Claude Code
+        if: steps.base.outputs.skip != 'true'
+        run: npm install -g @anthropic-ai/claude-code
+
       - name: Analyze template changes
         if: steps.base.outputs.skip != 'true'
-        uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Use the workflow token directly instead of the action's OIDC
-          # app-token exchange (which needs id-token: write).
-          github_token: ${{ github.token }}
-          # Surface the real API error instead of a bare is_error:true.
-          show_full_output: true
-          claude_args: >-
-            --model claude-sonnet-5-6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST: ${{ steps.base.outputs.last }}
+          HEAD_SHA: ${{ steps.base.outputs.head }}
+          # Workload identity federation: the CLI exchanges the GitHub OIDC token
+          # for an Anthropic token, so no API key secret is stored. These IDs are
+          # identifiers, not secrets.
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_017DCWE8a1QP8ZiUxgUxhgpH
+          ANTHROPIC_ORGANIZATION_ID: 521a2a43-a575-8178-8000-0564a7a3a4be
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01FGnNeLLrrvBYC1FNHvNyHL
+          ANTHROPIC_WORKSPACE_ID: wrkspc_012NWsPSVeg5cLbRwiKDozUu
+        run: |
+          # GitHub OIDC tokens are short-lived and single-use; the CLI re-reads
+          # this file whenever it refreshes, so keep it fresh in the background.
+          export ANTHROPIC_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/anthropic-id-token"
+          fetch_token() {
+            curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+              | jq -er .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" \
+              && mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+          }
+          fetch_token
+          (while sleep 240; do fetch_token || true; done) &
+
+          # Values are substituted into the prompt text: the CLI's permission
+          # checks won't let the model read them from the environment.
+          prompt=$(sed -e "s|@@LAST@@|$LAST|g" -e "s|@@HEAD@@|$HEAD_SHA|g" .github/template-sync-prompt.md)
+          claude -p "$prompt" \
+            --add-dir ../template \
+            --model claude-sonnet-5-6 \
+            --max-turns 60 \
             --allowedTools "Read,Grep,Glob,Bash(git -C ../template:*),Bash(git diff:*),Bash(git log:*),Bash(diff:*),Bash(gh issue create:*)"
-          prompt: |
-            You are reviewing an upstream template for changes this repo should adopt.
-
-            - This repo (cwd) is the author's live speaking site. Read AGENTS.md first.
-            - The template is a general-purpose version of the same app, checked out
-              read-only at ../template (https://github.com/jerdog/personal-slide-site).
-            - Last reviewed template commit: "${{ steps.base.outputs.last }}"
-              (empty = first run: review the last 30 days of commits).
-            - Template HEAD: ${{ steps.base.outputs.head }}
-
-            Steps:
-            1. `git -C ../template log` the commits since the last reviewed one and
-               read their diffs.
-            2. For each change, compare with the matching file here. Classify it:
-               ADOPT (bug fix, security, accessibility, dependency/CI/tooling or
-               feature improvement this repo lacks), SKIP (already here, or
-               specific to being a template: placeholder content, docs for
-               forkers, generic defaults that would override this site's own
-               config or content), or DECIDE (judgment call).
-            3. Never suggest overwriting site-specific config, content, branding
-               or wrangler.jsonc values. Respect AGENTS.md rules (migrations are
-               new files, binding names unchanged).
-            4. Create ONE issue with `gh issue create --label template-sync`,
-               titled "Template sync: <short date range>". Body: a short summary,
-               then ADOPT items first (each with template commit sha, files, why,
-               and the concrete change to make here), then DECIDE, then a one-line
-               list of SKIPs. If nothing is worth adopting, still create the issue
-               saying so, so the marker advances.
-            5. The last line of the body MUST be exactly:
-               Template HEAD: ${{ steps.base.outputs.head }}
-            Do not modify any files.
