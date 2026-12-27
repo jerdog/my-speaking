@@ -9,6 +9,7 @@ import {
   useRevalidator,
 } from "react-router";
 
+import { SiteFooter } from "~/components/SiteFooter";
 import type { Route } from "./+types/root";
 import "./app.css";
 
@@ -86,6 +87,7 @@ export default function App() {
       <SkipLink />
       <NavigationProgress />
       <Outlet />
+      <SiteFooter />
     </>
   );
 }

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { Route } from "./+types/home";
 import { env } from "cloudflare:workers";
+import { HomeLink } from "~/components/HomeLink";
 import { ThemeToggle } from "~/components/ThemeToggle";
 import { getProfile, listPublishedTalks } from "~/lib/db";
 import { formatEventDate } from "~/lib/format";
@@ -57,7 +58,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       {/* Outside <main>, so it's the page banner and the skip link jumps
           past the theme toggle and profile links straight to the talks. */}
       <header className="mb-12">
-        <div className="mb-6 flex justify-end">
+        <div className="mb-6 flex items-center justify-end gap-4">
+          <HomeLink />
           <ThemeToggle />
         </div>
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start">

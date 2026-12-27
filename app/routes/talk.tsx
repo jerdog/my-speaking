@@ -2,7 +2,9 @@ import { Form, Link, useNavigation } from "react-router";
 
 import type { Route } from "./+types/talk";
 import { BusyButton } from "~/components/Busy";
+import { HomeLink } from "~/components/HomeLink";
 import { SlideViewer } from "~/components/SlideViewer";
+import { ThemeToggle } from "~/components/ThemeToggle";
 import { env } from "cloudflare:workers";
 import { optionalAdmin, requireAdmin } from "~/lib/access.server";
 import { getTalkBySlug, setTalkPublished } from "~/lib/db";
@@ -69,6 +71,13 @@ export default function TalkPage({
   const pendingIntent = navigation.formData?.get("intent");
 
   return (
+    <>
+    <div className="mx-auto max-w-4xl px-4 pt-6">
+      <div className="flex items-center justify-end gap-4">
+        <HomeLink />
+        <ThemeToggle />
+      </div>
+    </div>
     <main id="main" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-12 outline-none">
       {isAdmin && !talk.published && (
         <div className="mb-6 flex flex-col gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -200,5 +209,6 @@ export default function TalkPage({
         </section>
       )}
     </main>
+    </>
   );
 }
