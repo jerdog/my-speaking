@@ -147,6 +147,17 @@ The same check runs on every pull request and push to `main`
 after interaction, add it to `SCENARIOS` in `scripts/a11y.mjs`. axe catches only
 part of what matters, so keyboard-test new UI by hand as well.
 
+## Weekly template review
+
+`.github/workflows/template-sync.yml` runs every Monday (and on demand from the
+Actions tab). It clones [`jerdog/personal-slide-site`](https://github.com/jerdog/personal-slide-site),
+has Claude compare what changed there since the last review with this repo, and
+opens one `template-sync` issue listing what to adopt, decide on or skip. It
+never edits code. The repos share no git history, so the newest `template-sync`
+issue ends with a `Template HEAD: <sha>` line that marks where the next run
+starts; keep those issues (close them, don't delete them). Requires an
+`ANTHROPIC_API_KEY` repository secret.
+
 ## Automatic deploys (Cloudflare Workers Builds)
 
 The repo is connected to Cloudflare, which builds and deploys on push. The
