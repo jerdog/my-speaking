@@ -25,4 +25,4 @@ jobs:
           anthropic_workspace_id: wrkspc_012NWsPSVeg5cLbRwiKDozUu
           show_full_output: true
           claude_args: --model ${{ matrix.model }} --max-turns 1
-          prompt: Reply with the single word: ok
+          prompt: "Reply with the single word ok"
