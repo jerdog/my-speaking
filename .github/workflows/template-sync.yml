@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: "0 14 * * 1" # Mondays 14:00 UTC
   workflow_dispatch:
+    inputs:
+      force:
+        description: Review the last 30 days even if the template hasn't changed since the last issue (for testing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,7 +52,11 @@ jobs:
           fi
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "last=$last" >> "$GITHUB_OUTPUT"
-          if [ "$head" = "$last" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "last=" >> "$GITHUB_OUTPUT"
+          elif [ "$head" = "$last" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Make sure the label exists
         if: steps.base.outputs.skip != 'true'
@@ -89,7 +98,11 @@ jobs:
           fetch_token
           (while sleep 240; do fetch_token || true; done) &
 
-          claude -p "$(cat .github/template-sync-prompt.md)" \
+          # Values are substituted into the prompt text: the CLI's permission
+          # checks won't let the model read them from the environment.
+          prompt=$(sed -e "s|@@LAST@@|$LAST|g" -e "s|@@HEAD@@|$HEAD_SHA|g" .github/template-sync-prompt.md)
+          claude -p "$prompt" \
+            --add-dir ../template \
             --model claude-sonnet-5-6 \
             --max-turns 60 \
             --allowedTools "Read,Grep,Glob,Bash(git -C ../template:*),Bash(git diff:*),Bash(git log:*),Bash(diff:*),Bash(gh issue create:*)"

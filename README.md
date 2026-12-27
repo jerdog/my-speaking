@@ -155,8 +155,12 @@ has Claude compare what changed there since the last review with this repo, and
 opens one `template-sync` issue listing what to adopt, decide on or skip. It
 never edits code. The repos share no git history, so the newest `template-sync`
 issue ends with a `Template HEAD: <sha>` line that marks where the next run
-starts; keep those issues (close them, don't delete them). Requires an
-`ANTHROPIC_API_KEY` repository secret.
+starts; keep those issues (close them, don't delete them). It authenticates to
+Anthropic with workload identity federation, so no API key secret is needed. It
+runs the Claude Code CLI directly because `claude-code-action` is currently
+rejected by the API
+([anthropics/claude-code-action#2134](https://github.com/anthropics/claude-code-action/issues/2134)).
+Run it manually with "force" ticked to re-review the last 30 days.
 
 ## Automatic deploys (Cloudflare Workers Builds)
 
