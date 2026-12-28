@@ -2,7 +2,7 @@ node_modules/
 build/
 .wrangler/
 .react-router/
-.dev.vars
+.dev.vars*
 .env
 .DS_Store
 worker-configuration.d.ts
