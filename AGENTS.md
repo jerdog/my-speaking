@@ -6,11 +6,13 @@ detail lives in [`docs/`](docs/) and the [README](README.md).
 ## What this is
 
 A self-hosted replacement for a Noti.st speaking portfolio: React Router
-(framework mode) on a Cloudflare Worker, talk metadata in D1, slides in R2.
-Live at `talks.jmeiss.me`. The goal right now is to finish migrating off
+(framework mode) on a Cloudflare Worker, talk metadata and the speaker profile
+in D1, slides and the profile photo in R2. Live at `talks.jmeiss.me`. The goal right now is to finish migrating off
 Noti.st — see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Commands
+
+Needs Node 22.22 or newer (React Router's minimum; CI uses 24).
 
 ```bash
 npm ci
@@ -25,18 +27,21 @@ npm run db:migrate:remote  # applies migrations to PRODUCTION D1
 There is no test suite and no linter. `npm run typecheck` is the verification
 gate; run it before saying work is done. For UI changes, run the dev server and
 look at the page, then run `npm run a11y` against it (needs
-`npm run db:seed:a11y` once; CI runs it on every PR; see the README). Use
-`neutral-500` or lighter for text: `600`/`700` fail contrast in both themes.
+`npx playwright install chromium` and `npm run db:seed:a11y` once; CI runs it
+on every PR; see the README). Use `neutral-500` or lighter for text:
+`600`/`700` fail contrast in both themes.
 
 ## Layout
 
 - `workers/app.ts` – Worker entry, hands every request to React Router.
 - `app/routes.ts` – the route table (code-based, not file-based). Add routes here.
-- `app/routes/` – `home`, `talk` (public); `admin.*` (UI); `api.talk*.ts`
-  (JSON/streaming endpoints the admin UI calls); `slides.ts` (R2 proxy).
+- `app/routes/` – `home`, `talk` (public); `admin.*` (UI); `api.*.ts`
+  (JSON/streaming endpoints the admin UI calls); `slides.ts` (R2 proxy);
+  `notist-redirect.ts` (old Noti.st URLs).
 - `app/lib/*.server.ts` – server-only (Access JWT, Noti.st, Sessionize, deck fetch).
 - `app/lib/*.client.ts` – browser-only (PDF rasterizing, upload orchestration).
-- `app/lib/db.ts`, `r2.ts` – the only places that touch D1 / R2 key layout.
+- `app/lib/db.ts` – every D1 query. `app/lib/r2.ts` – builds every R2 key; if
+  the layout changes, update the key patterns in `app/routes/slides.ts` too.
 - `db/migrations/` – D1 migrations, applied in order by filename.
 
 Full explanation: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -47,14 +52,18 @@ Full explanation: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
    what the code reads (`env.DB`). Don't rename them; the resource names are
    separate. Re-run `npm run typecheck` after editing `wrangler.jsonc`.
 2. **Schema changes = a new migration file** (`db/migrations/000N_*.sql`).
-   Never edit an applied migration. Add the column to `TalkRow`, `Talk` and
-   `fromRow` in `app/lib/db.ts`. Apply locally; ask before applying remote.
+   Never edit an applied migration. Add a talk column to `TalkRow`, `Talk` and
+   `fromRow` in `app/lib/db.ts` (for the profile: `ProfileRow`, `Profile` and
+   `getProfile`), plus the insert/update helpers if it is writable.
+   Apply locally; ask before applying remote.
 3. **Deck replacement is versioned and atomic.** Slides live at
    `talks/<id>/v<version>/…`; the talk row only points at a new version after
    every object lands. Never write into the live version's prefix.
-4. **Every admin/API route starts with `await requireAdmin(request)`**
-   (`app/lib/access.server.ts`). It re-verifies the Cloudflare Access JWT and
-   checks same-origin. The `import.meta.env.DEV` bypass must stay dev-only.
+4. **Every admin/API `loader` and `action` starts with
+   `await requireAdmin(request)`** (`app/lib/access.server.ts`), as does the
+   publish action in `talk.tsx`. Don't rely on the parent `admin.tsx` loader.
+   It re-verifies the Cloudflare Access JWT and checks same-origin. The
+   `import.meta.env.DEV` bypass must stay dev-only.
 5. **Drafts must 404 publicly**, including their slide images and PDF
    (`slides.ts`, `talk.tsx`). Use `optionalAdmin` for owner preview.
 6. **PDF → image conversion happens in the browser** (Workers can't run

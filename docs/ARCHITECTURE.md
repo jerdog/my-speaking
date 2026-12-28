@@ -13,7 +13,8 @@ domain (SLIDES_CDN_URL) or, if unset, from the Worker at /slides/*.
 
 ## Data model
 
-One table, `talks` (`db/migrations/`). Notable columns:
+Two tables (`db/migrations/`): `talks`, and `profile`, a single row (`id` = 1)
+holding the speaker details edited at `/admin/profile`. Notable `talks` columns:
 
 | Column | Meaning |
 | --- | --- |

@@ -1,0 +1,39 @@
+# Type-checks and builds every pull request, so a dependency update that breaks
+# either one shows red before it is merged. The accessibility workflow only runs
+# the dev server, which can work when the production build doesn't.
+#
+# Needs no Cloudflare credentials and deploys nothing.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Type check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm run build
