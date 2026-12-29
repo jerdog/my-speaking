@@ -393,3 +393,67 @@ export async function updateProfile(
     )
     .run();
 }
+
+export async function getSetting(
+  db: D1Database,
+  key: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT value FROM settings WHERE key = ?")
+    .bind(key)
+    .first<{ value: string }>();
+  return row?.value ?? null;
+}
+
+export async function setSetting(
+  db: D1Database,
+  key: string,
+  value: string | null,
+): Promise<void> {
+  if (value === null) {
+    await db.prepare("DELETE FROM settings WHERE key = ?").bind(key).run();
+    return;
+  }
+  await db
+    .prepare(
+      "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(key, value)
+    .run();
+}
+
+const SESSIONIZE_SPEAKER_KEY = "sessionize_speaker_id";
+const SESSIONIZE_DISMISSED_KEY = "sessionize_dismissed";
+
+/** The saved Sessionize speaker id, else the one from wrangler vars. */
+export async function getSessionizeSpeakerId(
+  db: D1Database,
+  fallback: string | undefined,
+): Promise<string | null> {
+  return (await getSetting(db, SESSIONIZE_SPEAKER_KEY)) || fallback || null;
+}
+
+export function setSessionizeSpeakerId(db: D1Database, id: string | null) {
+  return setSetting(db, SESSIONIZE_SPEAKER_KEY, id);
+}
+
+export async function getDismissedSessionizeIds(
+  db: D1Database,
+): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse(
+      (await getSetting(db, SESSIONIZE_DISMISSED_KEY)) ?? "[]",
+    );
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setDismissedSessionizeIds(db: D1Database, ids: string[]) {
+  return setSetting(
+    db,
+    SESSIONIZE_DISMISSED_KEY,
+    ids.length ? JSON.stringify([...new Set(ids)]) : null,
+  );
+}
