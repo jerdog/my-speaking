@@ -20,7 +20,8 @@ import {
   listAllTalks,
   listDraftIds,
   publishDraftsWithSlides,
-  setDismissedSessionizeIds,
+  clearDismissedSessionizeIds,
+  dismissSessionizeIds,
   setSessionizeSpeakerId,
   slugify,
   uniqueSlug,
@@ -183,7 +184,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 interface ActionResult {
   imported?: number;
+  /** A success note for actions that don't import talks. */
+  message?: string;
   error?: string | null;
+  /** Prefix for `error`; defaults to the import wording. */
+  errorLabel?: string;
 }
 
 export interface NotistPreviewItem {
@@ -216,14 +221,15 @@ export async function action({
   if (intent === "delete-drafts") return deleteDraftsAction(formData);
   if (intent === "notist-import") return notistImport(formData);
   if (intent === "sessionize-dismiss") {
-    const ids = formData.getAll("eventId").map(String);
-    const current = await getDismissedSessionizeIds(env.DB);
-    await setDismissedSessionizeIds(env.DB, [...current, ...ids]);
-    return { imported: 0, error: null };
+    const ids = formData.getAll("eventId").map(String).filter(Boolean);
+    await dismissSessionizeIds(env.DB, ids);
+    return {
+      message: `Removed ${ids.length} suggestion${ids.length === 1 ? "" : "s"}.`,
+    };
   }
   if (intent === "sessionize-restore") {
-    await setDismissedSessionizeIds(env.DB, []);
-    return { imported: 0, error: null };
+    await clearDismissedSessionizeIds(env.DB);
+    return { message: "Restored removed suggestions." };
   }
   if (intent === "sessionize-profile") return sessionizeProfile(formData);
   return sessionizeImport(formData);
@@ -260,29 +266,43 @@ async function deleteDraftsAction(formData: FormData) {
 
 /** Saves a new Sessionize speaker, after checking its feed loads. */
 async function sessionizeProfile(formData: FormData): Promise<ActionResult> {
+  const errorLabel = "Couldn't save Sessionize profile";
   const raw = String(formData.get("speaker") ?? "");
+  const fallback = env.SESSIONIZE_SPEAKER_ID || null;
+  const current = await getSessionizeSpeakerId(env.DB, env.SESSIONIZE_SPEAKER_ID);
+
+  // Blank drops the saved override, whatever the default is (it may be empty,
+  // which turns Sessionize off), and needs no feed check.
   if (!raw.trim()) {
-    // Empty resets to the wrangler default.
     await setSessionizeSpeakerId(env.DB, null);
-    await setDismissedSessionizeIds(env.DB, []);
-    return { imported: 0, error: null };
+    if (fallback !== current) await clearDismissedSessionizeIds(env.DB);
+    return { message: "Sessionize profile reset to the default." };
   }
+
   const id = parseSessionizeSpeakerId(raw);
   if (!id) {
-    return { imported: 0, error: "Couldn't find a Sessionize speaker id in that link" };
+    return {
+      errorLabel,
+      error: "Couldn't find a Sessionize speaker id in that link",
+    };
   }
+
+  // Saving what's already in use must not wipe the removed list.
+  if (id === current) return { message: "Sessionize profile unchanged." };
+
   try {
     await fetchSessionizeEvents(id);
   } catch (error) {
     return {
-      imported: 0,
+      errorLabel,
       error: `Sessionize didn't accept "${id}": ${error instanceof Error ? error.message : "unavailable"}`,
     };
   }
-  await setSessionizeSpeakerId(env.DB, id);
+  // The default isn't stored, so later changes to the wrangler var still apply.
+  await setSessionizeSpeakerId(env.DB, id === fallback ? null : id);
   // Event ids belong to the old profile's feed.
-  await setDismissedSessionizeIds(env.DB, []);
-  return { imported: 0, error: null };
+  await clearDismissedSessionizeIds(env.DB);
+  return { message: "Sessionize profile saved." };
 }
 
 /**
@@ -663,7 +683,12 @@ export default function AdminDashboard({
   const messages = (
     <>
       {actionData?.error && (
-        <p className="text-sm text-red-400">Import failed: {actionData.error}</p>
+        <p className="text-sm text-red-400">
+          {actionData.errorLabel ?? "Import failed"}: {actionData.error}
+        </p>
+      )}
+      {actionData?.message && !actionData.error && (
+        <p className="text-sm text-green-400">{actionData.message}</p>
       )}
       {actionData?.imported !== undefined && !actionData.error && (
         <p className="text-sm text-green-400">
@@ -850,7 +875,11 @@ function SessionizePanel({
   sessionize: Route.ComponentProps["loaderData"]["sessionize"];
 }) {
   const navigation = useNavigation();
-  const importingEventId = navigation.formData?.get("eventId");
+  // Only the import forms (no intent) mark a row busy; remove forms also send
+  // an eventId.
+  const importingEventId = navigation.formData?.get("intent")
+    ? null
+    : navigation.formData?.get("eventId");
   const [selected, setSelected] = useState<string[]>([]);
   // Drop ids that are no longer listed (removed, imported, profile changed).
   const visible = selected.filter((id) =>
