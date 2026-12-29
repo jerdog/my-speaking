@@ -112,3 +112,22 @@ function matchesEvent(talk: Talk, event: SessionizeEvent): boolean {
 function normalize(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
+
+/**
+ * Pulls the speaker id out of whatever was pasted: a bare id, the feed URL
+ * (sessionize.com/api/speaker/json/<id>) or a profile URL (sessionize.com/<id>).
+ */
+export function parseSessionizeSpeakerId(input: string): string | null {
+  const text = input.trim();
+  if (!text) return null;
+  if (/^[\w-]+$/.test(text)) return text;
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    if (!/(^|\.)sessionize\.com$/i.test(url.hostname)) return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    const last = parts[parts.length - 1];
+    return last && /^[\w-]+$/.test(last) ? last : null;
+  } catch {
+    return null;
+  }
+}
