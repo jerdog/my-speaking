@@ -1,4 +1,6 @@
-# Speaking
+# Slide deck hosting
+
+> **Note:** this is my personal site, but there is [a template that you can use](https://github.com/jerdog/personal-slide-site) to do this for yourself.
 
 Self-hosted replacement for a Noti.st speaking portfolio, running on Cloudflare
 Workers. It shows the most recent conference talk, lists past talks, and lets
