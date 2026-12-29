@@ -423,7 +423,6 @@ export async function setSetting(
 }
 
 const SESSIONIZE_SPEAKER_KEY = "sessionize_speaker_id";
-const SESSIONIZE_DISMISSED_KEY = "sessionize_dismissed";
 
 /** The saved Sessionize speaker id, else the one from wrangler vars. */
 export async function getSessionizeSpeakerId(
@@ -440,20 +439,24 @@ export function setSessionizeSpeakerId(db: D1Database, id: string | null) {
 export async function getDismissedSessionizeIds(
   db: D1Database,
 ): Promise<string[]> {
-  try {
-    const parsed: unknown = JSON.parse(
-      (await getSetting(db, SESSIONIZE_DISMISSED_KEY)) ?? "[]",
-    );
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
+  const { results } = await db
+    .prepare("SELECT event_id FROM sessionize_dismissed")
+    .all<{ event_id: string }>();
+  return results.map((row) => row.event_id);
 }
 
-export function setDismissedSessionizeIds(db: D1Database, ids: string[]) {
-  return setSetting(
-    db,
-    SESSIONIZE_DISMISSED_KEY,
-    ids.length ? JSON.stringify([...new Set(ids)]) : null,
+/** One row per event with INSERT OR IGNORE, so overlapping removals can't lose each other. */
+export async function dismissSessionizeIds(db: D1Database, ids: string[]) {
+  if (!ids.length) return;
+  await db.batch(
+    ids.map((id) =>
+      db
+        .prepare("INSERT OR IGNORE INTO sessionize_dismissed (event_id) VALUES (?)")
+        .bind(id),
+    ),
   );
+}
+
+export async function clearDismissedSessionizeIds(db: D1Database) {
+  await db.prepare("DELETE FROM sessionize_dismissed").run();
 }
