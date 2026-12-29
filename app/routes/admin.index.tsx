@@ -271,14 +271,19 @@ async function sessionizeProfile(formData: FormData): Promise<ActionResult> {
   const fallback = env.SESSIONIZE_SPEAKER_ID || null;
   const current = await getSessionizeSpeakerId(env.DB, env.SESSIONIZE_SPEAKER_ID);
 
-  // Blank resets to the wrangler default.
-  const id = raw.trim() ? parseSessionizeSpeakerId(raw) : fallback;
+  // Blank drops the saved override, whatever the default is (it may be empty,
+  // which turns Sessionize off), and needs no feed check.
+  if (!raw.trim()) {
+    await setSessionizeSpeakerId(env.DB, null);
+    if (fallback !== current) await clearDismissedSessionizeIds(env.DB);
+    return { message: "Sessionize profile reset to the default." };
+  }
+
+  const id = parseSessionizeSpeakerId(raw);
   if (!id) {
     return {
       errorLabel,
-      error: raw.trim()
-        ? "Couldn't find a Sessionize speaker id in that link"
-        : "There is no default profile to reset to",
+      error: "Couldn't find a Sessionize speaker id in that link",
     };
   }
 
